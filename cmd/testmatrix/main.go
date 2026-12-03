@@ -60,6 +60,7 @@ var columns = []column{
 	{"Txt2Vid", "TextToVideo"},
 	{"Img2Vid", "VideoGenerate"},
 	{"Caching", "PromptCaching"},
+	{"Img2Mesh", "Model3DGenerate"},
 }
 
 var leafSubtests = func() map[string]bool {
@@ -139,6 +140,8 @@ var rows = []row{
 	{provider: "fal", model: "sonilo/v1.1/music", testPrefix: "TestFalAudio_Integration", only: map[string]bool{"TTMusic": true}},
 	{provider: "fal", model: "ltx-2.3/t2v/fast", testPrefix: "TestFal_Integration", only: map[string]bool{"TextToVideo": true}},
 	{provider: "fal", model: "ltx-2.3/i2v/fast", testPrefix: "TestFal_Integration", only: map[string]bool{"VideoGenerate": true}},
+	{provider: "fal", model: "trellis", testPrefix: "TestFalModel3D_Integration/Trellis", only: map[string]bool{"Model3DGenerate": true}},
+	{provider: "fal", model: "trellis-2", testPrefix: "TestFalModel3D_Integration/Trellis2", only: map[string]bool{"Model3DGenerate": true}},
 	{provider: "fal", model: "flux/schnell", testPrefix: "TestFalImage_Integration", only: map[string]bool{"ImageGenerate": true}},
 	{provider: "fal", model: "minimax/h3-max/i2v", testPrefix: "TestFal_Integration", only: map[string]bool{"VideoGenerate": true}, alias: map[string]string{"VideoGenerate": "VideoGenerate_MinimaxH3Max"}},
 	{provider: "MiniMax", model: "MiniMax-H3", testPrefix: "TestMinimaxVideo_Integration", only: map[string]bool{"TextToVideo": true, "VideoGenerate": true}, alias: map[string]string{"VideoGenerate": "ImageToVideo"}},
@@ -153,6 +156,7 @@ var parentToProvider = map[string]string{
 	"TestHuggingFace_Integration":     "HuggingFace",
 	"TestOllama_Integration":          "Ollama",
 	"TestFalAudio_Integration":        "fal",
+	"TestFalModel3D_Integration":      "fal",
 	"TestFal_Integration":             "fal",
 	"TestMinimaxVideo_Integration":    "MiniMax",
 	"TestVeoVideo_Integration":        "Gemini",

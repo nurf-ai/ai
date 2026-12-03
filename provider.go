@@ -211,3 +211,13 @@ func SetImageModeration(img ImageProvider, m ModerationProvider) {
 		p.SetModeration(m)
 	}
 }
+
+// NewModel3DProvider creates an image-to-3D provider (currently "fal").
+func NewModel3DProvider(providerName, apiKey, model string) (Model3DProvider, error) {
+	switch providerName {
+	case "fal":
+		return NewFalModel3DProvider(apiKey, model), nil
+	default:
+		return nil, fmt.Errorf("unsupported model3d provider: %s", providerName)
+	}
+}

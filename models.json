@@ -436,6 +436,20 @@
     }
   },
   "fal": {
+    "fal-ai/trellis": {
+      "flat_per_model3d": 0.02
+    },
+    "fal-ai/hunyuan3d-v21": {
+      "flat_per_model3d": 0.05
+    },
+    "fal-ai/trellis-2": {
+      "flat_per_model3d": 0.30,
+      "flat_per_model3d_by_resolution": {
+        "512p": 0.25,
+        "1024p": 0.30,
+        "1536p": 0.35
+      }
+    },
     "fal-ai/ltx-2.3/image-to-video/fast": {
       "per_video_second": 0.04,
       "per_video_second_by_resolution": {

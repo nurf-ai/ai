@@ -11,11 +11,11 @@ import (
 	"go.uber.org/zap/zapcore"
 )
 
-// TestPricingCoverage verifies that every non-image model in models.json
-// declares max_input_tokens. Catches entries where the field was omitted.
+// TestPricingCoverage verifies that every token-based model in models.json
+// declares max_input_tokens. Flat-priced media models have no token window.
 func TestPricingCoverage(t *testing.T) {
 	for model, p := range pricingTable {
-		if p.FlatPerImage > 0 || p.PerVideoSecond > 0 || p.TTSPerMillionChars > 0 || p.PerAudioSecond > 0 || p.FlatPerTrack > 0 || p.STTPerMinute > 0 || stripDateSuffix(model) != model {
+		if p.FlatPerModel3D > 0 || p.FlatPerImage > 0 || p.PerVideoSecond > 0 || p.TTSPerMillionChars > 0 || p.PerAudioSecond > 0 || p.FlatPerTrack > 0 || p.STTPerMinute > 0 || stripDateSuffix(model) != model {
 			continue
 		}
 		if p.MaxInputTokens == 0 {

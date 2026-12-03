@@ -1864,3 +1864,46 @@ func TestGeminiDecisions_Integration(t *testing.T) {
 			result.Usage.InputTokens, result.Usage.OutputTokens)
 	})
 }
+
+// TestFalModel3D_Integration exercises the available image-to-3D endpoints.
+func TestFalModel3D_Integration(t *testing.T) {
+	key := os.Getenv("FAL_API_KEY")
+	if key == "" {
+		t.Skip("FAL_API_KEY not set")
+	}
+	for _, tc := range []struct{ name, model string }{
+		{"Trellis", "fal-ai/trellis"}, {"Trellis2", "fal-ai/trellis-2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Run("Model3DGenerate", func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+				defer cancel()
+				p := NewFalModel3DProvider(key, tc.model)
+				p.SetMeter(newCostTracker(t))
+				// A simple shaded sphere on a transparent background, generated locally.
+				img := image.NewNRGBA(image.Rect(0, 0, 512, 512))
+				for y := 0; y < 512; y++ {
+					for x := 0; x < 512; x++ {
+						dx, dy := x-256, y-256
+						if dx*dx+dy*dy < 180*180 {
+							shade := uint8(80 + (512-x-y)/8)
+							img.SetNRGBA(x, y, color.NRGBA{shade, shade, 220, 255})
+						}
+					}
+				}
+				var buf bytes.Buffer
+				if err := png.Encode(&buf, img); err != nil {
+					t.Fatal(err)
+				}
+				res, err := p.Generate(ctx, Model3DRequest{Image: buf.Bytes(), ImageMediaType: "image/png", Resolution: "512p"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.HasPrefix(res.URL, "https://") || res.Format != "glb" || res.CostUSD <= 0 {
+					t.Fatalf("invalid mesh result: %+v", res)
+				}
+				t.Logf("mesh: %s ($%.3f, %s)", res.URL, res.CostUSD, res.Elapsed)
+			})
+		})
+	}
+}

@@ -108,6 +108,36 @@ img, err := ai.NewImageProvider(ctx, provider, apiKey, model)
 b64, err := img.Generate(ctx, "a cat in space", "", "")
 ```
 
+### Image to 3D
+
+```go
+mesh, err := ai.NewModel3DProvider("fal", apiKey, "fal-ai/trellis-2")
+if err != nil { return err }
+ai.SetModel3DMeter(mesh, meterHook)
+result, err := mesh.Generate(ctx, ai.Model3DRequest{
+    ImageURL: "https://example.com/object.png", // or Image + ImageMediaType
+    Resolution: "1024p",
+    TargetVertices: 50000,
+})
+// result.URL points to a temporary GLB; download it for durable storage.
+```
+
+`Model3DRequest` also supports `NumInferenceSteps`, `TextureSize`, `Seed`, and
+per-call `Model`. `Prompt` is moderated when configured; the Trellis endpoints
+are image-only and do not use text conditioning. Unsupported knobs are omitted.
+`FaceCount` is zero and `ReportedCostUSD` is nil when upstream does not provide
+those values. Fal currently returns neither; `CostUSD` and the `model3d_gen`
+meter event use catalog estimates, with `cost_source: "estimate"`.
+
+Prices checked December 3, 2026: [Trellis](https://fal.ai/models/fal-ai/trellis)
+(default) is $0.02 per mesh; [Trellis 2](https://fal.ai/models/fal-ai/trellis-2)
+is $0.25/$0.30/$0.35 at 512p/1024p/1536p (default 1024p).
+Fal's [Hunyuan comparison](https://fal.ai/models/fal-ai/hunyuan3d/v2) links
+`fal-ai/hunyuan3d-v21` at $0.05. That historical price is retained, but its
+model page and catalog entry were unavailable during verification; it is not
+live-validated or recommended as a default. Endpoint availability errors are
+returned to callers.
+
 ### Video Generation
 
 ```go
@@ -316,6 +346,7 @@ Gemini Decision 1 has a 262,144-token context window and costs $0.10 per million
 | `NewFalAudioProvider(apiKey, model)` | fal | Sound effects & music generation (Sonilo) |
 | `NewElevenLabsAudioProvider(apiKey, model)` | elevenlabs | Sound effects |
 | `NewFalMusicProvider(apiKey, model)` | fal | Songs with vocals + lyrics (Lyria 3.5, MiniMax Music v2) |
+| `NewModel3DProvider(provider, apiKey, model)` | fal | Image-to-3D GLB meshes |
 | `NewVideoProvider(provider, apiKey, model)` | fal, gemini, veo, minimax | Video generation (text/image-to-video) |
 | `NewRealtimeProvider(provider, apiKey, model)` | openai | Realtime voice (WebSocket, bidirectional audio + tool calls) |
 | `NewEmbedder(provider, apiKey)` | openai | Text embeddings |
@@ -326,40 +357,42 @@ Each ✓ means the integration test passes, ✗ means it fails, and — means it
 
 <!-- testmatrix:start -->
 
-| Provider | Model | Chat | Stream | Reasoning | Structured Output | From Schema | Tools | Decisions | Embeddings | STT | TTS | TTSFX | TTMusic | RT Voice | RT Voice Tools | Moderation | Image Gen | Img Edit | Img Edit Ref | Txt2Vid | Img2Vid | Caching |
-|----------|-------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| Anthropic | `claude-haiku-4-5` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | ✓ |
-| OpenAI | `gpt-4o-mini` | ✓ | ✓ | | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | |
-| OpenAI | `gpt-5-mini` | | | ✓ | | | | | | | | | | | | | | | | | | |
-| OpenAI | `text-embedding-3-small` | | | | | | | | ✓ | | | | | | | | | | | | | |
-| OpenAI | `whisper-1` | | | | | | | | | ✓ | | | | | | | | | | | | |
-| OpenAI | `gpt-4o-mini-tts` | | | | | | | | | | ✓ | | | | | | | | | | | |
-| OpenAI | `gpt-realtime-2.1-mini` | | | | | | | | | | | | | ✓ | ✓ | | | | | | | |
-| OpenAI | `omni-moderation-latest` | | | | | | | | | | | | | | | ✓ | | | | | | |
-| OpenAI | `gpt-image-2` | | | | | | | | | | | | | | | | ✓ | ✓ | | | | |
-| Typesafe | `jev-latest` | | | | | | | ✓ | | | | | | | | | | | | | | |
-| Gemini | `gemini-decision-1` | | | | | | | skip | | | | | | | | | | | | | | |
-| Gemini | `gemini-3.6-flash` | ✓ | ✓ | | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | |
-| Gemini | `gemini-2.5-flash-image` | | | | | | | | | | | | | | | | ✓ | ✓ | ✓ | | | |
-| Gemini | `gemini-omni-1.1-flash` | | | | | | | | | | | | | | | | | | | ✓ | ✓ | |
-| Gemini | `veo-3.1-fast` | | | | | | | | | | | | | | | | | | | ✓ | | |
-| Hugging Face | `Kimi-K2-Instruct` | ✓ | ✓ | | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | |
-| Hugging Face | `Kimi-K3` | ✓ | ✓ | | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | |
-| Ollama | `qwen3.5:0.8b` | ✓ | ✓ | | | | | | | | | | | | | | | | | | | |
-| Ollama | `gpt-oss:20b` | ✓ | ✓ | | ✓ | | | | | | | | | | | | | | | | | |
-| Ollama | `gemma4:e4b` | ✓ | ✓ | | | | | | | | | | | | | | | | | | | |
-| OpenRouter | `kimi-k3` | ✓ | ✓ | | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | |
-| OpenRouter | `flux.2-klein-4b` | | | | | | | | | | | | | | | | ✓ | | | | | |
-| ElevenLabs | `scribe_v2` | | | | | | | | | ✓ | | | | | | | | | | | | |
-| ElevenLabs | `eleven_flash_v2_5` | | | | | | | | | | ✓ | | | | | | | | | | | |
-| ElevenLabs | `eleven_text_to_sound_v2` | | | | | | | | | | | ✓ | | | | | | | | | | |
-| fal | `sonilo/v1.1` | | | | | | | | | | | ✓ | | | | | | | | | | |
-| fal | `sonilo/v1.1/music` | | | | | | | | | | | | ✓ | | | | | | | | | |
-| fal | `ltx-2.3/t2v/fast` | | | | | | | | | | | | | | | | | | | ✓ | | |
-| fal | `ltx-2.3/i2v/fast` | | | | | | | | | | | | | | | | | | | | ✓ | |
-| fal | `flux/schnell` | | | | | | | | | | | | | | | | ✓ | | | | | |
-| fal | `minimax/h3-max/i2v` | | | | | | | | | | | | | | | | | | | | ✓ | |
-| MiniMax | `MiniMax-H3` | | | | | | | | | | | | | | | | | | | ✓ | ✓ | |
+| Provider | Model | Chat | Stream | Reasoning | Structured Output | From Schema | Tools | Decisions | Embeddings | STT | TTS | TTSFX | TTMusic | RT Voice | RT Voice Tools | Moderation | Image Gen | Img Edit | Img Edit Ref | Txt2Vid | Img2Vid | Caching | Img2Mesh |
+|----------|-------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| Anthropic | `claude-haiku-4-5` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | ✓ | |
+| OpenAI | `gpt-4o-mini` | ✓ | ✓ | | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | | |
+| OpenAI | `gpt-5-mini` | | | ✓ | | | | | | | | | | | | | | | | | | | |
+| OpenAI | `text-embedding-3-small` | | | | | | | | ✓ | | | | | | | | | | | | | | |
+| OpenAI | `whisper-1` | | | | | | | | | ✓ | | | | | | | | | | | | | |
+| OpenAI | `gpt-4o-mini-tts` | | | | | | | | | | ✓ | | | | | | | | | | | | |
+| OpenAI | `gpt-realtime-2.1-mini` | | | | | | | | | | | | | ✓ | ✓ | | | | | | | | |
+| OpenAI | `omni-moderation-latest` | | | | | | | | | | | | | | | ✓ | | | | | | | |
+| OpenAI | `gpt-image-2` | | | | | | | | | | | | | | | | ✓ | ✓ | | | | | |
+| Typesafe | `jev-latest` | | | | | | | ✓ | | | | | | | | | | | | | | | |
+| Gemini | `gemini-decision-1` | | | | | | | skip | | | | | | | | | | | | | | | |
+| Gemini | `gemini-3.6-flash` | ✓ | ✓ | | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | | |
+| Gemini | `gemini-2.5-flash-image` | | | | | | | | | | | | | | | | ✓ | ✓ | ✓ | | | | |
+| Gemini | `gemini-omni-1.1-flash` | | | | | | | | | | | | | | | | | | | ✓ | ✓ | | |
+| Gemini | `veo-3.1-fast` | | | | | | | | | | | | | | | | | | | ✓ | | | |
+| Hugging Face | `Kimi-K2-Instruct` | ✓ | ✓ | | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | | |
+| Hugging Face | `Kimi-K3` | ✓ | ✓ | | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | | |
+| Ollama | `qwen3.5:0.8b` | ✓ | ✓ | | | | | | | | | | | | | | | | | | | | |
+| Ollama | `gpt-oss:20b` | ✓ | ✓ | | ✓ | | | | | | | | | | | | | | | | | | |
+| Ollama | `gemma4:e4b` | ✓ | ✓ | | | | | | | | | | | | | | | | | | | | |
+| OpenRouter | `kimi-k3` | ✓ | ✓ | | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | | |
+| OpenRouter | `flux.2-klein-4b` | | | | | | | | | | | | | | | | ✓ | | | | | | |
+| ElevenLabs | `scribe_v2` | | | | | | | | | ✓ | | | | | | | | | | | | | |
+| ElevenLabs | `eleven_flash_v2_5` | | | | | | | | | | ✓ | | | | | | | | | | | | |
+| ElevenLabs | `eleven_text_to_sound_v2` | | | | | | | | | | | ✓ | | | | | | | | | | | |
+| fal | `sonilo/v1.1` | | | | | | | | | | | ✓ | | | | | | | | | | | |
+| fal | `sonilo/v1.1/music` | | | | | | | | | | | | ✓ | | | | | | | | | | |
+| fal | `ltx-2.3/t2v/fast` | | | | | | | | | | | | | | | | | | | ✓ | | | |
+| fal | `ltx-2.3/i2v/fast` | | | | | | | | | | | | | | | | | | | | ✓ | | |
+| fal | `trellis` | | | | | | | | | | | | | | | | | | | | | | ✓ |
+| fal | `trellis-2` | | | | | | | | | | | | | | | | | | | | | | ✓ |
+| fal | `flux/schnell` | | | | | | | | | | | | | | | | ✓ | | | | | | |
+| fal | `minimax/h3-max/i2v` | | | | | | | | | | | | | | | | | | | | ✓ | | |
+| MiniMax | `MiniMax-H3` | | | | | | | | | | | | | | | | | | | ✓ | ✓ | | |
 
 <!-- testmatrix:end -->
 

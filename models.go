@@ -26,6 +26,9 @@ func PricingTable() map[string]modelPricing {
 const PricingDynamic = "dynamic"
 
 type modelPricing struct {
+	// FlatPerModel3D prices one generated mesh; the base rate is the endpoint default.
+	FlatPerModel3D             float64            `json:"flat_per_model3d,omitempty"`
+	FlatPerModel3DByResolution map[string]float64 `json:"flat_per_model3d_by_resolution,omitempty"`
 	// Pricing is "" for the static rates below, or PricingDynamic.
 	Pricing                    string             `json:"pricing,omitempty"`
 	InputPerMillion            float64            `json:"input_per_million"`
@@ -377,4 +380,21 @@ func ModelsForProvider(provider string) []string {
 	}
 	sort.Strings(models)
 	return models
+}
+
+// EstimateModel3DCost prices one mesh at the requested geometry resolution.
+// Empty resolution uses the endpoint default rate. Unknown models return zero
+// and notify the unknown-model hook. Resolution accepts "1024" or "1024p".
+func EstimateModel3DCost(model, resolution string) float64 {
+	p, ok := pricingTable[model]
+	if !ok {
+		if unknownModelHook != nil {
+			unknownModelHook(model)
+		}
+		return 0
+	}
+	if resolution == "" || len(p.FlatPerModel3DByResolution) == 0 {
+		return p.FlatPerModel3D
+	}
+	return p.FlatPerModel3DByResolution[strings.TrimSuffix(resolution, "p")+"p"]
 }

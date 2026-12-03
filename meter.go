@@ -13,7 +13,8 @@ import (
 	"go.uber.org/zap"
 )
 
-// UsageEvent represents a single LLM/image-gen usage event for metering.
+// UsageEvent represents a single provider usage event for metering.
+// Generation modalities set Metadata["type"], e.g. "model3d_gen" for meshes.
 type UsageEvent struct {
 	CallerID         uuid.UUID `json:"caller_id"`
 	Provider         string    `json:"provider"`
