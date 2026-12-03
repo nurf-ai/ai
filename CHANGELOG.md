@@ -6,6 +6,13 @@
 
 * Add generic image-to-3D requests/results, fal queue generation, moderation and metering, and resolution-aware mesh pricing.
 
+## [0.22.0](https://github.com/nurf-ai/ai/compare/v0.21.3...v0.22.0) (2026-12-03)
+
+
+### Features
+
+* add image-to-3D modality with fal queue generation ([4a0161a](https://github.com/nurf-ai/ai/commit/4a0161ae69dd607e47c4e025f89681ec0f158d86))
+
 ## [0.21.3](https://github.com/nurf-ai/ai/compare/v0.21.2...v0.21.3) (2026-11-23)
 
 
