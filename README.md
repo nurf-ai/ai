@@ -351,15 +351,13 @@ Gemini Decision 1 has a 262,144-token context window and costs $0.10 per million
 | `NewRealtimeProvider(provider, apiKey, model)` | openai | Realtime voice (WebSocket, bidirectional audio + tool calls) |
 | `NewEmbedder(provider, apiKey)` | openai | Text embeddings |
 
-The Gemini Decisions entry is unverified against the live API (∅); the integration suite skips it without a key.
-
 Each ✓ means the integration test passes, ✗ means it fails, and — means it hasn't been run yet:
 
 <!-- testmatrix:start -->
 
-| Provider | Model | Chat | Stream | Reasoning | Structured Output | From Schema | Tools | Decisions | Embeddings | STT | TTS | TTSFX | TTMusic | RT Voice | RT Voice Tools | Moderation | Image Gen | Img Edit | Img Edit Ref | Txt2Vid | Img2Vid | Caching | Img2Mesh |
+| Provider | Model | Chat | Stream | Reasoning | Structured Output | From Schema | Tools | Decisions | Embeddings | STT | TTS | TTSFX | TTMusic | RT Voice | RT Voice Tools | Moderation | Image Gen | Img Edit | Img Edit Ref | Txt2Vid | Img2Vid | Img2Mesh | Caching |
 |----------|-------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| Anthropic | `claude-haiku-4-5` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | ✓ | |
+| Anthropic | `claude-haiku-4-5` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | | ✓ |
 | OpenAI | `gpt-4o-mini` | ✓ | ✓ | | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | | |
 | OpenAI | `gpt-5-mini` | | | ✓ | | | | | | | | | | | | | | | | | | | |
 | OpenAI | `text-embedding-3-small` | | | | | | | | ✓ | | | | | | | | | | | | | | |
@@ -369,7 +367,7 @@ Each ✓ means the integration test passes, ✗ means it fails, and — means it
 | OpenAI | `omni-moderation-latest` | | | | | | | | | | | | | | | ✓ | | | | | | | |
 | OpenAI | `gpt-image-2` | | | | | | | | | | | | | | | | ✓ | ✓ | | | | | |
 | Typesafe | `jev-latest` | | | | | | | ✓ | | | | | | | | | | | | | | | |
-| Gemini | `gemini-decision-1` | | | | | | | skip | | | | | | | | | | | | | | | |
+| Gemini | `gemini-decision-1` | | | | | | | ✓ | | | | | | | | | | | | | | | |
 | Gemini | `gemini-3.6-flash` | ✓ | ✓ | | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | | |
 | Gemini | `gemini-2.5-flash-image` | | | | | | | | | | | | | | | | ✓ | ✓ | ✓ | | | | |
 | Gemini | `gemini-omni-1.1-flash` | | | | | | | | | | | | | | | | | | | ✓ | ✓ | | |
@@ -388,8 +386,8 @@ Each ✓ means the integration test passes, ✗ means it fails, and — means it
 | fal | `sonilo/v1.1/music` | | | | | | | | | | | | ✓ | | | | | | | | | | |
 | fal | `ltx-2.3/t2v/fast` | | | | | | | | | | | | | | | | | | | ✓ | | | |
 | fal | `ltx-2.3/i2v/fast` | | | | | | | | | | | | | | | | | | | | ✓ | | |
-| fal | `trellis` | | | | | | | | | | | | | | | | | | | | | | ✓ |
-| fal | `trellis-2` | | | | | | | | | | | | | | | | | | | | | | ✓ |
+| fal | `trellis` | | | | | | | | | | | | | | | | | | | | | ✓ | |
+| fal | `trellis-2` | | | | | | | | | | | | | | | | | | | | | ✓ | |
 | fal | `flux/schnell` | | | | | | | | | | | | | | | | ✓ | | | | | | |
 | fal | `minimax/h3-max/i2v` | | | | | | | | | | | | | | | | | | | | ✓ | | |
 | MiniMax | `MiniMax-H3` | | | | | | | | | | | | | | | | | | | ✓ | ✓ | | |

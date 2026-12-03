@@ -59,8 +59,8 @@ var columns = []column{
 	{"Img Edit Ref", "ImageEditWithReference"},
 	{"Txt2Vid", "TextToVideo"},
 	{"Img2Vid", "VideoGenerate"},
-	{"Caching", "PromptCaching"},
 	{"Img2Mesh", "Model3DGenerate"},
+	{"Caching", "PromptCaching"},
 }
 
 var leafSubtests = func() map[string]bool {
