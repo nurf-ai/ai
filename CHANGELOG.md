@@ -1,11 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Features
-
-* Add generic image-to-3D requests/results, fal queue generation, moderation and metering, and resolution-aware mesh pricing.
-
 ## [0.21.3](https://github.com/nurf-ai/ai/compare/v0.21.2...v0.21.3) (2026-11-23)
 
 
