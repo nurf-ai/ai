@@ -1,6 +1,6 @@
 # AGENTS.md — ai
 
-Multi-provider, multi-modal Go AI library with realistic per-model cost tracking. Covers chat, streaming, structured output, Decisions, image/video generation, speech-to-text, text-to-speech, realtime voice, embeddings, and moderation — with a smart routing engine that picks the cheapest available provider per request. Single `package ai`, module `github.com/nurf-ai/ai`.
+Multi-provider, multi-modal Go AI library with realistic per-model cost tracking. Covers chat, streaming, structured output, Decisions, image/video/3D generation, speech-to-text, text-to-speech, realtime voice, embeddings, and moderation — with a smart routing engine that picks the cheapest available provider per request. Single `package ai`, module `github.com/nurf-ai/ai`.
 
 ## Files
 
@@ -25,6 +25,8 @@ Multi-provider, multi-modal Go AI library with realistic per-model cost tracking
 | `fal.go` | fal.ai queue client (`FalClient`: submit / status / result / cancel / run) |
 | `fal_image_provider.go` | fal image generation (FLUX schnell/dev via queue API) |
 | `fal_video_provider.go` | fal video generation (LTX-2.3 image/text-to-video) |
+| `fal_model3d_provider.go` | fal image-to-3D generation (Trellis / Trellis 2 via queue API), moderation and `model3d_gen` metering |
+| `model3d_provider.go` | `Model3DProvider`, `Model3DRequest` / `Model3DResult`, `SetModel3DMeter`, `SetModel3DModeration` |
 | `openrouter_image_provider.go` | OpenRouter image generation (unified image API, multi-provider) |
 | `minimax_video_provider.go` | MiniMax direct API video generation (H3/H3-Max, async submit+poll) |
 | `veo_video_provider.go` | Google Veo 3.1 video generation (predictLongRunning API, async) |
@@ -46,7 +48,7 @@ Multi-provider, multi-modal Go AI library with realistic per-model cost tracking
 | `gemini_decisions_provider.go` | Gemini Decisions provider (`gemini-decision-1`) |
 | `typesafe.go` | Typesafe Decisions provider (Jev model) |
 | `meter.go` | Usage metering hooks, prompt block attribution |
-| `models.go` | Cost estimation (`EstimateCostFull`, `EstimateVideoCost`, `EstimateVideoCostByTokens`, `EstimateImageCostByTokens`, `EstimateTTSCost`, `EstimateSTTCost`, `EstimateRealtimeCost`) + context window lookup, loads `models.json` via `go:embed` |
+| `models.go` | Cost estimation (`EstimateCostFull`, `EstimateVideoCost`, `EstimateVideoCostByTokens`, `EstimateModel3DCost`, `EstimateImageCostByTokens`, `EstimateTTSCost`, `EstimateSTTCost`, `EstimateRealtimeCost`) + context window lookup, loads `models.json` via `go:embed` |
 | `models.json` | Per-model pricing + context windows (single source of truth); `"pricing": "dynamic"` = priced by the cost the provider reports per call |
 | `model_limits.go` | `MaxInputTokensLLM` helper, token counting |
 | `provider.go` | Provider registry, `NewLLMProvider` factory |
@@ -64,19 +66,26 @@ Multi-provider, multi-modal Go AI library with realistic per-model cost tracking
 ### Adding a provider
 
 1. Create `<provider>.go` implementing `LLMProvider`
-2. Add model entries to `models.json` (pricing + `max_input_tokens`)
+2. Add model entries to `models.json` (pricing + `max_input_tokens` where applicable; see Adding a model)
 3. Register in `provider.go` (`NewLLMProvider` switch)
 4. Write unit tests (`<provider>_test.go`) — mock-based, no API keys
 5. Write integration tests in `integration_test.go` — real API calls exercising each capability
 6. Run unit tests: `go test ./...`
 7. Run integration tests and update the matrix: `go test -tags=integration -count=1 -json ./... | go run ./cmd/testmatrix`
-8. Paste the updated matrix into README between `<!-- testmatrix:start/end -->` markers
+8. Update the README matrix between `<!-- testmatrix:start/end -->` markers; for targeted runs, merge only affected cells as described under Testing
 9. PRs must include both passing unit tests and an updated capability matrix
 
 ### Adding a model
 
-1. Add entry to `models.json` under the provider key — include `max_input_tokens`. For a provider that reports cost per call (OpenRouter), set `"pricing": "dynamic"` instead of rates
-2. `go test ./...` — `TestPricingCoverage` will fail if `max_input_tokens` is missing
+1. Add an entry to `models.json` under the provider key. Include `max_input_tokens` for token-based models. Media models priced per image, mesh, video/audio second, track, speech character, or transcription minute do not need a token window; follow `TestPricingCoverage` for the exact exemptions. For a provider that reports cost per call (OpenRouter), set `"pricing": "dynamic"` instead of rates.
+2. Run `go test ./...` — `TestPricingCoverage` checks token-window coverage; do not invent a token limit to satisfy it.
+
+Verify endpoint IDs, request/response schemas, price units, and resolution-dependent
+rates against official model pages and catalog APIs. If those sources disagree,
+record the sources and verification date in the README, distinguish historical
+pricing from current availability, and report which source could not be verified.
+Do not mark an unavailable endpoint as live-tested or choose it as a default.
+Keep provider-reported billing distinct from catalog estimates.
 
 Provider model catalogs:
 - Anthropic: https://docs.anthropic.com/en/docs/about-claude/models
@@ -86,6 +95,7 @@ Provider model catalogs:
 - OpenRouter: https://openrouter.ai/models
 - ElevenLabs: https://elevenlabs.io/docs/models
 - Ollama: https://ollama.com/library
+- fal: https://fal.ai/models
 
 ### Testing
 
@@ -111,6 +121,14 @@ Split by provider with `-run`:
 ```bash
 go test -tags=integration -json -run TestAnthropic ./... | go run ./cmd/testmatrix
 ```
+
+For a targeted run, use `-count=1` and merge only the exercised capability cells
+from the generated matrix into the existing README table. Preserve prior results
+for unrelated models and capabilities; blank cells in targeted output do not
+invalidate earlier results. Record failures and skips honestly. When adding a
+modality, update `cmd/testmatrix` columns/rows and ensure every README row has the
+same column count, with results under the correct header. A complete suite run
+can replace the whole matrix.
 
 See `.env.test.tpl` for the full list of env vars.
 
