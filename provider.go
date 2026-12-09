@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"go.uber.org/zap"
 )
@@ -34,6 +35,8 @@ func WithModerationOption(m ModerationProvider) ProviderOption {
 
 // NewLLMProvider creates an LLMProvider from a provider name
 // ("openai", "anthropic", "gemini", "ollama", "huggingface", or "openrouter").
+// An unknown name logs an error naming it and the valid names, and returns nil:
+// it never falls back to another vendor, which would send that vendor the key.
 // For ollama, apiKey is the base URL (e.g. "http://ollama:11434/v1").
 // For huggingface, apiKey is the HF token; base URL is read from HF_BASE_URL
 // (defaults to DefaultHuggingFaceBaseURL).
@@ -93,7 +96,7 @@ func NewLLMProvider(providerName, apiKey, model string, opts ...ProviderOption) 
 			p.WithMeter(cfg.meter)
 		}
 		return p
-	default:
+	case "anthropic":
 		p := NewAnthropicProvider(apiKey, model)
 		if cfg.moderation != nil {
 			p.WithModeration(cfg.moderation)
@@ -102,7 +105,19 @@ func NewLLMProvider(providerName, apiKey, model string, opts ...ProviderOption) 
 			p.WithMeter(cfg.meter)
 		}
 		return p
+	default:
+		// Never fall back to a default vendor: the key belongs to whatever
+		// providerName names, and must not be sent to another vendor.
+		logger.Error("unknown LLM provider", zap.Error(unknownLLMProviderError(providerName)))
+		return nil
 	}
+}
+
+// llmProviderNames lists the provider names NewLLMProvider accepts.
+var llmProviderNames = []string{"anthropic", "openai", "gemini", "ollama", "huggingface", "openrouter"}
+
+func unknownLLMProviderError(name string) error {
+	return fmt.Errorf("unknown LLM provider %q: want one of %s", name, strings.Join(llmProviderNames, ", "))
 }
 
 // NewEmbedder creates an Embedder from a provider name + API key.

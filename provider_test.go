@@ -2,14 +2,59 @@ package ai
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
+
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func TestNewLLMProvider_AllNames(t *testing.T) {
-	for _, name := range []string{"anthropic", "openai", "ollama", "huggingface", "openrouter", "unknown-defaults-to-anthropic"} {
+	want := map[string]string{
+		"anthropic":   "*ai.AnthropicProvider",
+		"openai":      "*ai.OpenAIProvider",
+		"gemini":      "*ai.GeminiProvider",
+		"ollama":      "*ai.OllamaProvider",
+		"huggingface": "*ai.HuggingFaceProvider",
+		"openrouter":  "*ai.OpenRouterProvider",
+	}
+	if len(want) != len(llmProviderNames) {
+		t.Fatalf("llmProviderNames = %v, test covers %d", llmProviderNames, len(want))
+	}
+	for _, name := range llmProviderNames {
 		p := NewLLMProvider(name, "fake-key", "fake-model")
 		if p == nil {
 			t.Errorf("NewLLMProvider(%q) returned nil", name)
+			continue
+		}
+		if got := fmt.Sprintf("%T", p); got != want[name] {
+			t.Errorf("NewLLMProvider(%q) = %s, want %s", name, got, want[name])
+		}
+	}
+}
+
+// An unknown name must not fall back to another vendor (which would receive
+// the key): it returns nil and logs an error naming it and the valid names.
+func TestNewLLMProvider_UnknownName(t *testing.T) {
+	core, logs := observer.New(zap.ErrorLevel)
+	prev := logger
+	SetLogger(zap.New(core))
+	t.Cleanup(func() { logger = prev })
+
+	for _, name := range []string{"mistral", "", "Anthropic"} {
+		if p := NewLLMProvider(name, "fake-key", "fake-model"); p != nil {
+			t.Errorf("NewLLMProvider(%q) = %T, want nil", name, p)
+		}
+	}
+	entries := logs.All()
+	if len(entries) != 3 {
+		t.Fatalf("want 3 error logs, got %d", len(entries))
+	}
+	msg := entries[0].ContextMap()["error"].(string)
+	for _, s := range append([]string{`"mistral"`}, llmProviderNames...) {
+		if !strings.Contains(msg, s) {
+			t.Errorf("error %q does not mention %s", msg, s)
 		}
 	}
 }
