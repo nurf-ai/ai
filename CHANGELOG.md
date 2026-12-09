@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.22.1](https://github.com/nurf-ai/ai/compare/v0.22.0...v0.22.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **anthropic:** error on recursive schema refs instead of overflowing the stack ([a227194](https://github.com/nurf-ai/ai/commit/a227194901454c19782aafcaff269d832e4b044c))
+* **errors:** classify billing by provider codes and whole phrases, context errors by identity ([ae09270](https://github.com/nurf-ai/ai/commit/ae09270cb3b44d52233296f9ddf1e8842497be52))
+* **fal:** send provider keys only to the provider's own origin ([db5d330](https://github.com/nurf-ai/ai/commit/db5d3309ee0aac8662cff7894ceb434c27477eee))
+* **http:** bound provider clients with timeouts and cap response bodies ([39b1f1b](https://github.com/nurf-ai/ai/commit/39b1f1bb78e1562c559a9868e1d375a2e2b9e146))
+* **provider:** reject unknown LLM provider names instead of using anthropic ([8f9890f](https://github.com/nurf-ai/ai/commit/8f9890fcf4805eda65ee0e9fa6561a4b3ed7ed77))
+* **stream:** stop leaking stream producers and realtime sessions ([9f2254e](https://github.com/nurf-ai/ai/commit/9f2254efd437aa89adfe86ca0c9fede43ca9c071))
+
 ## [0.22.0](https://github.com/nurf-ai/ai/compare/v0.21.3...v0.22.0) (2026-12-03)
 
 
