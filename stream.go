@@ -90,9 +90,30 @@ func Stream(ctx context.Context, p LLMProvider, msgs []Message, tools []Tool) (i
 // function that blocks until done and returns the accumulated response.
 // The channel is closed when streaming completes.
 // If the provider does not implement StreamingProvider, falls back to Chat.
+//
+// Consumer contract: read the channel until it closes, or call wait, or
+// cancel ctx. Calling wait means "no more reading": chunks not yet delivered
+// are dropped (the response wait returns still holds the whole text) and the
+// stream runs to its end without blocking. A consumer that does none of the
+// three leaves the producing goroutine blocked on the channel.
 func StreamWithChan(ctx context.Context, p LLMProvider, msgs []Message, tools []Tool) (<-chan StreamChunk, func() (*Response, error)) {
 	ch := make(chan StreamChunk, 8)
 	result := &StreamResult{done: make(chan struct{})}
+	stopped := make(chan struct{})
+	var stopOnce sync.Once
+
+	// deliver hands a chunk to the consumer, or drops it once wait was
+	// called; it fails only when ctx ends.
+	deliver := func(chunk StreamChunk) error {
+		select {
+		case ch <- chunk:
+			return nil
+		case <-stopped:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 
 	go func() {
 		defer close(ch)
@@ -104,28 +125,20 @@ func StreamWithChan(ctx context.Context, p LLMProvider, msgs []Message, tools []
 				result.set(nil, err)
 				return
 			}
-			select {
-			case ch <- StreamChunk{Text: resp.Content}:
-			case <-ctx.Done():
-				result.set(nil, ctx.Err())
+			if err := deliver(StreamChunk{Text: resp.Content}); err != nil {
+				result.set(nil, err)
 				return
 			}
 			result.set(resp, nil)
 			return
 		}
 
-		resp, err := sp.ChatStream(ctx, msgs, tools, func(chunk StreamChunk) error {
-			select {
-			case ch <- chunk:
-				return nil
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		})
+		resp, err := sp.ChatStream(ctx, msgs, tools, deliver)
 		result.set(resp, err)
 	}()
 
 	return ch, func() (*Response, error) {
+		stopOnce.Do(func() { close(stopped) })
 		<-result.done
 		return result.resp, result.err
 	}

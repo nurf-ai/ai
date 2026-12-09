@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 type streamingStub struct {
@@ -242,5 +243,33 @@ func TestStreamResult_MultipleResponse(t *testing.T) {
 	}
 	if resp.Content != "first" {
 		t.Errorf("expected first, got %q", resp.Content)
+	}
+}
+
+// A consumer that stops reading and calls wait must not strand the producer:
+// before, a stream longer than the channel buffer blocked forever.
+func TestStreamWithChan_WaitWithoutReading(t *testing.T) {
+	chunks := make([]string, 50)
+	for i := range chunks {
+		chunks[i] = "x"
+	}
+	p := &streamingStub{chunks: chunks}
+	ch, wait := StreamWithChan(context.Background(), p, nil, nil)
+	<-ch // read one, then stop
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		resp, err := wait()
+		if err != nil || resp.Content != strings.Repeat("x", 50) {
+			t.Errorf("wait = %v, %v", resp, err)
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("wait blocked: producer stuck on an unread channel")
+	}
+	for range ch { // the channel still closes
 	}
 }

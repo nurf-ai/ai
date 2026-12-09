@@ -60,6 +60,8 @@ for chunk := range ch {
 resp, err := wait()
 ```
 
+Read the channel until it closes, call `wait`, or cancel `ctx`: calling `wait` early drops the unread chunks (the response still holds the full text) and lets the stream finish; doing none of the three leaves the producing goroutine blocked.
+
 ### Vision + structured output
 
 Hand a multimodal turn (text + base64 images) to any provider and get schema-constrained JSON back. Providers that cannot see images return `ai.ErrVisionUnsupported` instead of silently dropping them; `ai.WithMaxTokens` raises the output budget (default 4096).
@@ -284,6 +286,8 @@ for ev := range rt.Recv() {
 ```
 
 Models: `gpt-realtime-2` (full), `gpt-realtime-2.1-mini` (faster, cheaper). Server-side VAD is on by default — configure via `RealtimeSessionConfig.TurnDetection`.
+
+The `ctx` passed to `Connect` bounds the session: cancelling it closes the connection, so pass one that lives as long as the session. A provider connects once; a second `Connect` returns `ai.ErrRealtimeConnected`.
 
 ### Metering & Pricing
 

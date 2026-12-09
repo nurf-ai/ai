@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sync"
@@ -35,6 +36,8 @@ type OpenAIRealtimeProvider struct {
 	caller    uuid.UUID
 	meterMeta map[string]any
 
+	mu        sync.Mutex // guards connected
+	connected bool       // set by the first Connect, never cleared
 	conn      *websocket.Conn
 	connCtx   context.Context
 	events    chan RealtimeEvent
@@ -53,7 +56,23 @@ func NewOpenAIRealtimeProvider(apiKey, model string) *OpenAIRealtimeProvider {
 
 func (p *OpenAIRealtimeProvider) SetMeter(hook MeterHook) { p.meter = hook }
 
+// ErrRealtimeConnected is returned by a second Connect on the same provider:
+// one provider is one session; Close it and make a new provider for another.
+var ErrRealtimeConnected = errors.New("realtime: already connected (one session per provider)")
+
+// Connect dials the session. ctx bounds the whole session, not just the dial:
+// cancelling it closes the connection as Close does, so pass a ctx that lives
+// as long as the session. A provider connects once; a second Connect returns
+// ErrRealtimeConnected and leaves the first session as it is.
 func (p *OpenAIRealtimeProvider) Connect(ctx context.Context, cfg RealtimeSessionConfig) error {
+	p.mu.Lock()
+	if p.connected {
+		p.mu.Unlock()
+		return ErrRealtimeConnected
+	}
+	p.connected = true
+	p.mu.Unlock()
+
 	p.caller = MeterCallerIDFromCtx(ctx)
 	p.meterMeta = MeterMetadataFromCtx(ctx)
 	model := cfg.Model
@@ -73,10 +92,16 @@ func (p *OpenAIRealtimeProvider) Connect(ctx context.Context, cfg RealtimeSessio
 
 	conn, _, err := websocket.DefaultDialer.DialContext(ctx, url, header)
 	if err != nil {
+		p.mu.Lock()
+		p.connected = false // nothing was started: a retry may dial again
+		p.mu.Unlock()
 		return fmt.Errorf("realtime connect: %w", err)
 	}
 
-	connCtx, cancel := context.WithCancel(context.Background())
+	connCtx, cancel := context.WithCancel(ctx)
+	// the read loop blocks in ReadMessage: closing the socket is what ends it
+	// when the caller's ctx is cancelled
+	context.AfterFunc(connCtx, func() { _ = conn.Close() })
 	p.conn = conn
 	p.connCtx = connCtx
 	p.events = make(chan RealtimeEvent, 64)

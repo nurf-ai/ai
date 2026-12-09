@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -602,5 +603,56 @@ func TestRealtimeSessionUpdateOmitsEmptyAudioFormat(t *testing.T) {
 	}
 	if _, present := audio["input"]; present {
 		t.Errorf("input audio block should be omitted entirely, got %#v", audio["input"])
+	}
+}
+
+// A second Connect is refused, not a second leaked session.
+func TestRealtimeDoubleConnect(t *testing.T) {
+	srv := startRealtimeTestServer(t, func(conn *websocket.Conn) {
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
+		}
+	})
+	p := NewOpenAIRealtimeProvider("test-key", "")
+	p.baseURL = wsURL(srv)
+	if err := p.Connect(context.Background(), RealtimeSessionConfig{}); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer func() { _ = p.Close() }()
+	if err := p.Connect(context.Background(), RealtimeSessionConfig{}); !errors.Is(err, ErrRealtimeConnected) {
+		t.Fatalf("second connect = %v, want ErrRealtimeConnected", err)
+	}
+}
+
+// The session lives under the caller's ctx: cancelling it closes the socket
+// and ends the event stream, with no Close call.
+func TestRealtimeSessionEndsWithCallerCtx(t *testing.T) {
+	srv := startRealtimeTestServer(t, func(conn *websocket.Conn) {
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
+		}
+	})
+	p := NewOpenAIRealtimeProvider("test-key", "")
+	p.baseURL = wsURL(srv)
+	ctx, cancel := context.WithCancel(context.Background())
+	if err := p.Connect(ctx, RealtimeSessionConfig{}); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	cancel()
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case _, ok := <-p.Recv():
+			if !ok {
+				_ = p.Close()
+				return
+			}
+		case <-timeout:
+			t.Fatal("events not closed after the caller's ctx was cancelled")
+		}
 	}
 }
