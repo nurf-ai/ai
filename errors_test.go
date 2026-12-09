@@ -1,6 +1,8 @@
 package ai
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -140,4 +142,52 @@ func lower(s string) string {
 		}
 	}
 	return string(b)
+}
+
+// A rate limit that only mentions a billing word (a link to the billing page,
+// a note about the plan) must stay a retryable rate limit; loose words count
+// only where the status already says the account was refused.
+func TestClassify_RateLimitMentioningBillingStaysRetryable(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		code   string
+		msg    string
+		want   ErrorKind
+	}{
+		{"429 mentions billing page", 429, "", "Rate limit reached. See https://example.com/settings/billing for limits", ErrRateLimit},
+		{"429 mentions credit tier", 429, "", "Too many requests for your credit tier, slow down", ErrRateLimit},
+		{"429 mentions balance", 429, "", "requests per minute exceeded; load balancer busy", ErrRateLimit},
+		{"400 mentions balance", 400, "", "messages: unbalanced brackets in tool input", ErrUnknown},
+		{"anthropic 400 credit balance", 400, "invalid_request_error", "Your credit balance is too low to access the API.", ErrBilling},
+		{"anthropic billing_error", 400, "billing_error", "account problem", ErrBilling},
+		{"anthropic rate_limit_error naming credits", 429, "rate_limit_error", "rate limit for credit-based org", ErrRateLimit},
+		{"openai insufficient_quota code", 429, "insufficient_quota", "error, status code: 429", ErrBilling},
+		{"openai rate_limit_exceeded code", 429, "rate_limit_exceeded", "check billing for higher limits", ErrRateLimit},
+		{"402", 402, "", "payment required", ErrBilling},
+		{"403 billing word", 403, "", "account billing suspended", ErrBilling},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, _ := classifyProvider(tc.status, tc.code, tc.msg)
+			if got != tc.want {
+				t.Fatalf("kind = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// Context errors are matched by identity, not by text: a wrapped deadline is
+// a timeout, and a provider message that quotes the phrase is not.
+func TestClassify_ContextErrorsByIdentity(t *testing.T) {
+	for _, err := range []error{
+		fmt.Errorf("call: %w", context.Canceled),
+		fmt.Errorf("call: %w", context.DeadlineExceeded),
+	} {
+		if kind, detail := ClassifyError(err); kind != ErrUnknown || detail != "request timed out" {
+			t.Fatalf("%v → %v %q", err, kind, detail)
+		}
+	}
+	if _, detail := ClassifyError(errors.New("upstream said: context deadline exceeded")); detail != "" {
+		t.Fatalf("plain text matched as a timeout: %q", detail)
+	}
 }

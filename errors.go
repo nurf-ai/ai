@@ -1,7 +1,9 @@
 package ai
 
 import (
+	"context"
 	"errors"
+	"net"
 	"strings"
 	"time"
 
@@ -73,11 +75,15 @@ func ClassifyError(err error) (ErrorKind, string) {
 	}
 
 	if aErr, ok := errors.AsType[*anthropic.Error](err); ok {
-		return classifyHTTP(aErr.StatusCode, aErr.Error())
+		return classifyProvider(aErr.StatusCode, string(aErr.Type()), aErr.Error())
 	}
 
 	if oErr, ok := errors.AsType[*openai.APIError](err); ok {
-		return classifyHTTP(oErr.HTTPStatusCode, oErr.Error())
+		code, _ := oErr.Code.(string)
+		if code == "" {
+			code = oErr.Type
+		}
+		return classifyProvider(oErr.HTTPStatusCode, code, oErr.Error())
 	}
 
 	if fErr, ok := errors.AsType[*FalError](err); ok {
@@ -93,8 +99,10 @@ func ClassifyError(err error) (ErrorKind, string) {
 		return classifyHTTP(tErr.Status, tErr.Message)
 	}
 
-	msg := err.Error()
-	if strings.Contains(msg, "context canceled") || strings.Contains(msg, "context deadline exceeded") {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return ErrUnknown, "request timed out"
+	}
+	if nErr, ok := errors.AsType[net.Error](err); ok && nErr.Timeout() {
 		return ErrUnknown, "request timed out"
 	}
 
@@ -103,14 +111,19 @@ func ClassifyError(err error) (ErrorKind, string) {
 
 // outOfCredits spots a spent account in a provider's message. Providers say it
 // under whatever status suits them — OpenAI as a 429 ("You have no credits
-// remaining", "insufficient_quota"), fal as a 403 ("User is locked. Reason:
-// TOP_UP") — so the body decides, not the code. Getting this wrong is not
-// cosmetic: a rate limit clears by waiting and a spent account never does, and
-// everything downstream (retry, hold, what the viewer is told) turns on it.
+// remaining", "insufficient_quota"), Anthropic as a 400 ("Your credit balance
+// is too low"), fal as a 403 ("User is locked. Reason: TOP_UP") — so the body
+// decides, not the code. Getting this wrong is not cosmetic: a rate limit
+// clears by waiting and a spent account never does, and everything downstream
+// (retry, hold, what the viewer is told) turns on it. Only whole phrases count:
+// a rate-limit message that merely mentions "billing" (a link to the billing
+// page, say) must stay a retryable rate limit.
 func outOfCredits(lower string) bool {
 	for _, sign := range []string{
 		"no credits remaining", "insufficient_quota", "exceeded your current quota",
-		"credit", "billing", "balance", "top_up", "user is locked",
+		"credit balance is too low", "insufficient credit", "insufficient balance",
+		"out of credits", "not enough credits", "exhausted balance",
+		"top_up", "user is locked",
 	} {
 		if strings.Contains(lower, sign) {
 			return true
@@ -119,14 +132,58 @@ func outOfCredits(lower string) bool {
 	return false
 }
 
+// mentionsBilling is the looser reading, trusted only where the status
+// already says the account was refused (402, 403): there a word about
+// credits or billing tells a spent account from a bad key.
+func mentionsBilling(lower string) bool {
+	for _, sign := range []string{"credit", "billing", "balance", "payment"} {
+		if strings.Contains(lower, sign) {
+			return true
+		}
+	}
+	return false
+}
+
+// Structured error codes the providers send beside the message: Anthropic's
+// error.type, OpenAI's error.code (or error.type when code is empty).
+func billingCode(code string) bool {
+	switch code {
+	case "billing_error", "insufficient_quota":
+		return true
+	}
+	return false
+}
+
+func rateLimitCode(code string) bool {
+	switch code {
+	case "rate_limit_error", "rate_limit_exceeded":
+		return true
+	}
+	return false
+}
+
 func classifyHTTP(status int, msg string) (ErrorKind, string) {
+	return classifyProvider(status, "", msg)
+}
+
+// classifyProvider reads a provider's HTTP failure: the structured code first
+// (when the provider sends one), then the status, then whole phrases of the
+// message.
+func classifyProvider(status int, code, msg string) (ErrorKind, string) {
 	lower := strings.ToLower(msg)
+	const billing = "AI provider account needs credits — check billing"
 
 	switch {
 	case status == 401:
 		return ErrAuth, "AI provider API key is invalid or expired"
+	case billingCode(code), status == 402:
+		return ErrBilling, billing
+	case rateLimitCode(code):
+		return ErrRateLimit, "AI provider rate limit reached, try again shortly"
 	case (status == 403 || status == 400 || status == 429) && outOfCredits(lower):
-		return ErrBilling, "AI provider account needs credits — check billing"
+		return ErrBilling, billing
+	case status == 403 && mentionsBilling(lower):
+		return ErrBilling, billing
 	case status == 403:
 		return ErrAuth, "AI provider denied access"
 	case status == 429:
