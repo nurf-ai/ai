@@ -3,7 +3,6 @@ package ai
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/url"
 	"time"
 
@@ -54,7 +53,7 @@ func (p *ElevenLabsAudioProvider) Generate(ctx context.Context, req AudioRequest
 		return nil, fmt.Errorf("elevenlabs audio generate: %w", err)
 	}
 	defer resp.Body.Close() //nolint:errcheck
-	audio, err := io.ReadAll(resp.Body)
+	audio, err := readCapped(resp.Body, maxAudioResponseBytes)
 	if err != nil {
 		return nil, fmt.Errorf("elevenlabs audio generate: read: %w", err)
 	}

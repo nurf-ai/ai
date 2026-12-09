@@ -23,7 +23,7 @@ type elevenLabsClient struct {
 }
 
 func newElevenLabsClient(apiKey string) *elevenLabsClient {
-	return &elevenLabsClient{apiKey: apiKey, baseURL: DefaultElevenLabsBaseURL, http: http.DefaultClient}
+	return &elevenLabsClient{apiKey: apiKey, baseURL: DefaultElevenLabsBaseURL, http: newAudioHTTPClient()}
 }
 
 // post sends body to path and returns the response on 2xx; any other status

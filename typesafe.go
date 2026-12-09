@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
@@ -59,7 +58,7 @@ func NewTypesafeDecisionsProvider(apiKey string, opts ...TypesafeOption) *Typesa
 		apiKey: apiKey,
 		model:  "jev-1.14.0",
 		base:   defaultTypesafeBase,
-		http:   &http.Client{},
+		http:   &http.Client{Timeout: decisionsHTTPTimeout},
 	}
 	for _, o := range opts {
 		o(p)
@@ -99,7 +98,7 @@ func (p *TypesafeDecisionsProvider) Judge(ctx context.Context, req *DecisionsReq
 		return nil, fmt.Errorf("typesafe: %w", err)
 	}
 	defer resp.Body.Close() //nolint:errcheck
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	data, err := readCapped(resp.Body, maxJSONResponseBytes)
 	if err != nil {
 		return nil, fmt.Errorf("typesafe: read body: %w", err)
 	}

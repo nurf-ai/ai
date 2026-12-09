@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
@@ -59,7 +58,7 @@ func NewGeminiDecisionsProvider(apiKey string, opts ...GeminiDecisionsOption) *G
 		apiKey: apiKey,
 		model:  "gemini-decision-1",
 		base:   defaultGeminiDecisionsBase,
-		http:   &http.Client{},
+		http:   &http.Client{Timeout: decisionsHTTPTimeout},
 	}
 	for _, o := range opts {
 		o(p)
@@ -149,7 +148,7 @@ func (p *GeminiDecisionsProvider) Judge(ctx context.Context, req *DecisionsReque
 		return nil, fmt.Errorf("gemini decisions: %w", err)
 	}
 	defer resp.Body.Close() //nolint:errcheck
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	data, err := readCapped(resp.Body, maxJSONResponseBytes)
 	if err != nil {
 		return nil, fmt.Errorf("gemini decisions: read body: %w", err)
 	}

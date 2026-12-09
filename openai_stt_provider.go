@@ -201,7 +201,7 @@ func sttForm(audio io.Reader, filename, model, language string) (body *bytes.Buf
 // for one, so ClassifyError reads it the same way: *openai.APIError when the
 // body carries {"error": …}, *openai.RequestError otherwise.
 func openAIErrorResponse(resp *http.Response) error {
-	body, err := io.ReadAll(resp.Body)
+	body, err := readCapped(resp.Body, maxErrorResponseBytes)
 	if err != nil {
 		return fmt.Errorf("read error response: %w", err)
 	}

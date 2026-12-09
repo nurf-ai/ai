@@ -229,7 +229,7 @@ func (c *FalClient) do(ctx context.Context, method, url string, body []byte, end
 		return fmt.Errorf("fal %s: %w", endpoint, err)
 	}
 	defer resp.Body.Close() //nolint:errcheck
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	data, err := readCapped(resp.Body, maxJSONResponseBytes)
 	if err != nil {
 		return fmt.Errorf("fal %s: read body: %w", endpoint, err)
 	}

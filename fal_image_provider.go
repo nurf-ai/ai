@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -129,7 +128,7 @@ func fetchImageAsBase64(ctx context.Context, url string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := mediaFetchClient.Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -137,7 +136,7 @@ func fetchImageAsBase64(ctx context.Context, url string) (string, error) {
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("status %d fetching image", resp.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 50<<20))
+	data, err := readCapped(resp.Body, maxImageResponseBytes)
 	if err != nil {
 		return "", err
 	}

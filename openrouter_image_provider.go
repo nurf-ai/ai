@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -79,13 +78,13 @@ func (p *OpenRouterImageProvider) Generate(ctx context.Context, prompt, model, s
 	req.Header.Set("Authorization", "Bearer "+p.apiKey)
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := imageGenClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("openrouter image: request: %w", err)
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
-	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 50<<20))
+	respBody, err := readCapped(resp.Body, maxImageResponseBytes)
 	if err != nil {
 		return "", fmt.Errorf("openrouter image: read body: %w", err)
 	}

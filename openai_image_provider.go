@@ -170,7 +170,7 @@ func (p *OpenAIImageProvider) editDirect(ctx context.Context, image []byte, prom
 	req.Header.Set("Authorization", "Bearer "+p.apiKey)
 	req.Header.Set("Content-Type", w.FormDataContentType())
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := imageGenClient.Do(req)
 	if err != nil {
 		return "", openai.ImageResponseUsage{}, err
 	}
@@ -185,7 +185,11 @@ func (p *OpenAIImageProvider) editDirect(ctx context.Context, image []byte, prom
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	raw, err := readCapped(resp.Body, maxImageResponseBytes)
+	if err != nil {
+		return "", openai.ImageResponseUsage{}, fmt.Errorf("read response: %w", err)
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
 		return "", openai.ImageResponseUsage{}, fmt.Errorf("decode response: %w", err)
 	}
 	if result.Error != nil {

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -186,7 +185,7 @@ func (p *VeoVideoProvider) submit(ctx context.Context, model string, payload []b
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := readCapped(resp.Body, maxInlineVideoResponseBytes)
 	if err != nil {
 		return "", fmt.Errorf("veo video: read response: %w", err)
 	}
@@ -223,7 +222,7 @@ func (p *VeoVideoProvider) poll(ctx context.Context, opName string) (string, err
 		if err != nil {
 			return "", fmt.Errorf("veo video poll: %w", err)
 		}
-		body, err := io.ReadAll(resp.Body)
+		body, err := readCapped(resp.Body, maxInlineVideoResponseBytes)
 		_ = resp.Body.Close()
 		if err != nil {
 			return "", fmt.Errorf("veo video poll: read: %w", err)

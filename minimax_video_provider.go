@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -175,7 +174,7 @@ func (p *MinimaxVideoProvider) submit(ctx context.Context, payload []byte) (stri
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := readCapped(resp.Body, maxJSONResponseBytes)
 	if err != nil {
 		return "", fmt.Errorf("minimax video: read response: %w", err)
 	}
@@ -212,7 +211,7 @@ func (p *MinimaxVideoProvider) poll(ctx context.Context, taskID string) (string,
 		if err != nil {
 			return "", fmt.Errorf("minimax video poll: %w", err)
 		}
-		body, err := io.ReadAll(resp.Body)
+		body, err := readCapped(resp.Body, maxJSONResponseBytes)
 		_ = resp.Body.Close()
 		if err != nil {
 			return "", fmt.Errorf("minimax video poll: read: %w", err)

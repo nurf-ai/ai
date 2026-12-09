@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"time"
@@ -128,7 +127,7 @@ func (p *GeminiVideoProvider) Generate(ctx context.Context, req VideoRequest) (*
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := readCapped(resp.Body, maxInlineVideoResponseBytes)
 	if err != nil {
 		return nil, fmt.Errorf("gemini video: read response: %w", err)
 	}

@@ -3,9 +3,7 @@ package ai
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
-	"time"
 )
 
 // maxVideoFetchBytes bounds a downloaded clip (a 1080p 10 s clip is ~10-30 MB).
@@ -22,8 +20,7 @@ func fetchVideoBytes(ctx context.Context, url string, headers map[string]string)
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	client := &http.Client{Timeout: 3 * time.Minute}
-	resp, err := client.Do(req)
+	resp, err := mediaFetchClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -31,12 +28,9 @@ func fetchVideoBytes(ctx context.Context, url string, headers map[string]string)
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("fetch video: status %d", resp.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxVideoFetchBytes+1))
+	data, err := readCapped(resp.Body, maxVideoFetchBytes)
 	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > maxVideoFetchBytes {
-		return nil, fmt.Errorf("fetch video: exceeds %d bytes", maxVideoFetchBytes)
+		return nil, fmt.Errorf("fetch video: %w", err)
 	}
 	return data, nil
 }
