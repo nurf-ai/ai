@@ -90,8 +90,10 @@ func (p *AnthropicProvider) CreateStructuredOutput(ctx context.Context, userProm
 		return fmt.Errorf("unmarshal schema: %w", err)
 	}
 
-	defs, _ := raw["$defs"].(map[string]any)
-	resolved := resolveRefs(raw, defs).(map[string]any)
+	resolved, err := resolveSchemaRefs(raw)
+	if err != nil {
+		return fmt.Errorf("resolve schema: %w", err)
+	}
 
 	props := resolved["properties"]
 	// Anthropic API requires a non-empty input_schema on custom tools — the
@@ -591,8 +593,10 @@ func (p *AnthropicProvider) CreateStructuredOutputBreakpointed(
 	if err := json.Unmarshal(schemaBytes, &raw); err != nil {
 		return fmt.Errorf("unmarshal schema: %w", err)
 	}
-	defs, _ := raw["$defs"].(map[string]any)
-	resolved := resolveRefs(raw, defs).(map[string]any)
+	resolved, err := resolveSchemaRefs(raw)
+	if err != nil {
+		return fmt.Errorf("resolve schema: %w", err)
+	}
 	props := resolved["properties"]
 	// Coerce nil props → empty map so InputSchema serializes (see comment
 	// at CreateStructuredOutput call site for full rationale).
@@ -980,13 +984,40 @@ func (p *AnthropicProvider) ChatStream(ctx context.Context, messages []Message, 
 
 // resolveRefs recursively inlines all $ref entries using the provided $defs map.
 // This is needed because the Anthropic tool schema API does not support JSON Schema $ref.
-func resolveRefs(node any, defs map[string]any) any {
+// A recursive schema (a def that reaches itself through its own $refs) cannot
+// be inlined: it returns an error naming the cycle instead of recursing forever.
+// The same def referenced from several places (no cycle) is inlined at each.
+func resolveRefs(node any, defs map[string]any) (any, error) {
+	return resolveRefsIn(node, defs, nil)
+}
+
+// resolveSchemaRefs inlines the $refs of a root schema object, which must stay an object.
+func resolveSchemaRefs(raw map[string]any) (map[string]any, error) {
+	defs, _ := raw["$defs"].(map[string]any)
+	resolved, err := resolveRefs(raw, defs)
+	if err != nil {
+		return nil, err
+	}
+	m, ok := resolved.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("schema root resolves to %T, want an object", resolved)
+	}
+	return m, nil
+}
+
+// resolveRefsIn does the work of resolveRefs; active holds the def names being
+// inlined on the current path, so a $ref to one of them is a cycle.
+func resolveRefsIn(node any, defs map[string]any, active []string) (any, error) {
 	switch v := node.(type) {
 	case map[string]any:
 		if ref, ok := v["$ref"].(string); ok {
 			refName := strings.TrimPrefix(ref, "#/$defs/")
 			if def, ok := defs[refName]; ok {
-				return resolveRefs(def, defs)
+				if slices.Contains(active, refName) {
+					cycle := append(slices.Clone(active[slices.Index(active, refName):]), refName)
+					return nil, fmt.Errorf("schema $ref cycle %s: recursive types cannot be inlined, use a non-recursive type", strings.Join(cycle, " -> "))
+				}
+				return resolveRefsIn(def, defs, append(active, refName))
 			}
 		}
 		result := make(map[string]any, len(v))
@@ -994,17 +1025,25 @@ func resolveRefs(node any, defs map[string]any) any {
 			if k == "$defs" {
 				continue
 			}
-			result[k] = resolveRefs(val, defs)
+			r, err := resolveRefsIn(val, defs, active)
+			if err != nil {
+				return nil, err
+			}
+			result[k] = r
 		}
-		return result
+		return result, nil
 	case []any:
 		result := make([]any, len(v))
 		for i, val := range v {
-			result[i] = resolveRefs(val, defs)
+			r, err := resolveRefsIn(val, defs, active)
+			if err != nil {
+				return nil, err
+			}
+			result[i] = r
 		}
-		return result
+		return result, nil
 	default:
-		return node
+		return node, nil
 	}
 }
 

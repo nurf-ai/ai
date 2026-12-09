@@ -510,7 +510,11 @@ func extractGeminiText(resp *genai.GenerateContentResponse) string {
 
 // structToGeminiSchema reflects a Go struct into a genai.Schema for structured output.
 func structToGeminiSchema(v any) (*genai.Schema, error) {
-	b, err := json.Marshal(schemaFromStruct(v))
+	m, err := schemaFromStruct(v)
+	if err != nil {
+		return nil, err
+	}
+	b, err := json.Marshal(m)
 	if err != nil {
 		return nil, err
 	}
@@ -523,16 +527,18 @@ func structToGeminiSchema(v any) (*genai.Schema, error) {
 
 // schemaFromStruct uses the jsonschema reflector to get a JSON Schema, then
 // resolves $refs for Gemini compatibility.
-func schemaFromStruct(v any) map[string]any {
+func schemaFromStruct(v any) (map[string]any, error) {
 	reflector := jsonschema.Reflector{}
 	schema := reflector.Reflect(v)
 	b, _ := json.Marshal(schema)
 	var raw map[string]any
 	json.Unmarshal(b, &raw) //nolint:errcheck
-	defs, _ := raw["$defs"].(map[string]any)
-	resolved := resolveRefs(raw, defs).(map[string]any)
+	resolved, err := resolveSchemaRefs(raw)
+	if err != nil {
+		return nil, fmt.Errorf("resolve schema: %w", err)
+	}
 	delete(resolved, "$defs")
 	delete(resolved, "$schema")
 	delete(resolved, "$id")
-	return resolved
+	return resolved, nil
 }
