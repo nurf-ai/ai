@@ -157,7 +157,7 @@ func (p *GeminiVideoProvider) Generate(ctx context.Context, req VideoRequest) (*
 	if videoContent.URI != "" {
 		res.URL = videoContent.URI
 		// The file URI is served behind the API key: hand callers the bytes.
-		if data, ferr := fetchVideoBytes(ctx, videoContent.URI, map[string]string{"x-goog-api-key": p.apiKey}); ferr != nil {
+		if data, ferr := fetchVideoBytes(ctx, videoContent.URI, googleAPIOrigin, map[string]string{"x-goog-api-key": p.apiKey}); ferr != nil {
 			logger.Warn("gemini video: clip fetch failed — result carries the keyed url only", zap.Error(ferr))
 		} else {
 			res.Data = data

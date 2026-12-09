@@ -175,7 +175,7 @@ func TestFalClient_WaitCancelsDuringStatus(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	defer srv.Close()
-	c := NewFalClient("k")
+	c := NewFalClient("k", WithFalQueueBase(srv.URL))
 	req := &FalRequest{StatusURL: srv.URL + "/status", CancelURL: srv.URL + "/cancel"}
 	_, err := c.Wait(ctx, req)
 	if !errors.Is(err, context.Canceled) {

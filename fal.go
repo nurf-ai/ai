@@ -132,11 +132,18 @@ func (c *FalClient) Submit(ctx context.Context, endpoint string, input any) (*Fa
 	if req.RequestID == "" {
 		return nil, &FalError{Status: http.StatusBadGateway, Endpoint: endpoint, Message: "submit returned no request_id"}
 	}
-	if req.StatusURL == "" {
-		req.StatusURL = c.queueBase + "/" + endpoint + "/requests/" + req.RequestID + "/status"
+	// The queue names its own follow-up URLs, and the key goes with each
+	// request to them: one that is empty or not on the queue's origin is
+	// replaced with the queue's own, never followed.
+	own := c.queueBase + "/" + endpoint + "/requests/" + req.RequestID
+	if !sameOrigin(req.StatusURL, c.queueBase) {
+		req.StatusURL = own + "/status"
 	}
-	if req.ResponseURL == "" {
-		req.ResponseURL = c.queueBase + "/" + endpoint + "/requests/" + req.RequestID
+	if !sameOrigin(req.ResponseURL, c.queueBase) {
+		req.ResponseURL = own
+	}
+	if req.CancelURL != "" && !sameOrigin(req.CancelURL, c.queueBase) {
+		req.CancelURL = own + "/cancel"
 	}
 	logger.Debug("fal submitted", zap.String("endpoint", endpoint), zap.String("request_id", req.RequestID), zap.Int("queue_position", req.QueuePosition))
 	return &req, nil
@@ -211,6 +218,11 @@ func (c *FalClient) Run(ctx context.Context, endpoint string, input any) (json.R
 }
 
 func (c *FalClient) do(ctx context.Context, method, url string, body []byte, endpoint string, out any) error {
+	// the key goes to the queue's origin only (a FalRequest's URLs are
+	// exported fields a caller can fill in)
+	if !sameOrigin(url, c.queueBase) {
+		return fmt.Errorf("fal %s: refusing to send the API key to %q: not on the queue origin %s", endpoint, url, c.queueBase)
+	}
 	var rdr io.Reader
 	if body != nil {
 		rdr = bytes.NewReader(body)
@@ -224,7 +236,7 @@ func (c *FalClient) do(ctx context.Context, method, url string, body []byte, end
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := c.http.Do(req)
+	resp, err := keyGuardedClient(c.http, c.queueBase).Do(req)
 	if err != nil {
 		return fmt.Errorf("fal %s: %w", endpoint, err)
 	}

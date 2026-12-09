@@ -17,10 +17,10 @@ func TestFetchVideoBytes_SendsHeadersAndBounds(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if _, err := fetchVideoBytes(context.Background(), srv.URL, nil); err == nil {
+	if _, err := fetchVideoBytes(context.Background(), srv.URL, srv.URL, nil); err == nil {
 		t.Fatal("expected 403 without the key header")
 	}
-	data, err := fetchVideoBytes(context.Background(), srv.URL, map[string]string{"x-goog-api-key": "k"})
+	data, err := fetchVideoBytes(context.Background(), srv.URL, srv.URL, map[string]string{"x-goog-api-key": "k"})
 	if err != nil || string(data) != "mp4bytes" {
 		t.Fatalf("got %q err=%v", data, err)
 	}
