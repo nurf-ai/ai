@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.2](https://github.com/nurf-ai/ai/compare/v0.22.1...v0.22.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **openrouter:** meter cached and cache-written prompt tokens ([39868e1](https://github.com/nurf-ai/ai/commit/39868e15b1b1440f0584cc3e9d2df2b397b64f67))
+
 ## [0.22.1](https://github.com/nurf-ai/ai/compare/v0.22.0...v0.22.1) (2026-12-09)
 
 
