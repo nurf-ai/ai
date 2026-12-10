@@ -66,22 +66,33 @@ func (p *openAICompat) emitUsage(ctx context.Context, usage openai.Usage, sysPro
 	}
 	in := usage.PromptTokens
 	out := usage.CompletionTokens
+	// As with OpenAI, PromptTokens is the prompt total: the cached reads
+	// (PromptTokensDetails.CachedTokens) and the tokens written to the cache
+	// (read off the body, reported_cost.go) are shares of it, recorded so
+	// cache hits show; the reported cost already prices them.
+	cacheRead := 0
+	if usage.PromptTokensDetails != nil {
+		cacheRead = usage.PromptTokensDetails.CachedTokens
+	}
+	cacheWrite := reportedCacheWritesFromCtx(ctx)
 	cost, reported := reportedCostFromCtx(ctx)
 	if !reported {
 		cost = EstimateCostFull(p.model, in, out, 0, 0)
 	}
 	ev := UsageEvent{
-		CallerID:         MeterCallerIDFromCtx(ctx),
-		Provider:         p.provider,
-		Model:            p.model,
-		Operation:        MeterOperationFromCtx(ctx),
-		InputTokens:      in,
-		OutputTokens:     out,
-		TotalTokens:      in + out,
-		EstimatedCostUSD: cost,
-		SystemPrompt:     TruncatePromptForDebug(sysPrompt),
-		UserPrompt:       TruncatePromptForDebug(userPrompt),
-		DebugSpanID:      DebugSpanIDFromCtx(ctx),
+		CallerID:                 MeterCallerIDFromCtx(ctx),
+		Provider:                 p.provider,
+		Model:                    p.model,
+		Operation:                MeterOperationFromCtx(ctx),
+		InputTokens:              in,
+		OutputTokens:             out,
+		TotalTokens:              in + out,
+		CacheCreationInputTokens: cacheWrite,
+		CacheReadInputTokens:     cacheRead,
+		EstimatedCostUSD:         cost,
+		SystemPrompt:             TruncatePromptForDebug(sysPrompt),
+		UserPrompt:               TruncatePromptForDebug(userPrompt),
+		DebugSpanID:              DebugSpanIDFromCtx(ctx),
 	}
 	attachBlocks(ctx, &ev)
 	ev.Metadata = mergeMeterMetadata(ctx, ev.Metadata)

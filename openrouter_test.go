@@ -111,3 +111,52 @@ func TestOpenRouter_MaxInputTokens(t *testing.T) {
 		t.Errorf("MaxInputTokens = %d, %v", n, err)
 	}
 }
+
+// OpenRouter reports cache hits and writes as shares of prompt_tokens, the
+// OpenAI way: both reach the meter, so a routed model's cache use shows.
+func TestOpenRouter_MetersCacheTokens(t *testing.T) {
+	const body = `{"id":"gen-1","object":"chat.completion","model":"moonshotai/kimi-k3",
+"choices":[{"index":0,"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}],
+"usage":{"prompt_tokens":5000,"completion_tokens":10,"total_tokens":5010,"cost":0.001,
+"prompt_tokens_details":{"cached_tokens":4096,"cache_write_tokens":300}}}`
+	srv := openRouterServer(t, body, false)
+	hook, evs := meterSpy()
+	p := newOpenRouterProvider("k", "moonshotai/kimi-k3", srv.URL).WithMeter(hook)
+	if _, err := p.Chat(context.Background(), []Message{{Role: RoleUser, Content: "hi"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(*evs) != 1 {
+		t.Fatalf("meter events = %d, want 1", len(*evs))
+	}
+	ev := (*evs)[0]
+	if ev.InputTokens != 5000 || ev.CacheReadInputTokens != 4096 || ev.CacheCreationInputTokens != 300 {
+		t.Errorf("input/cache_read/cache_write = %d/%d/%d, want 5000/4096/300", ev.InputTokens, ev.CacheReadInputTokens, ev.CacheCreationInputTokens)
+	}
+	if math.Abs(ev.EstimatedCostUSD-0.001) > 1e-12 {
+		t.Errorf("cost = %v, want reported 0.001", ev.EstimatedCostUSD)
+	}
+}
+
+func TestOpenRouter_StreamMetersCacheTokens(t *testing.T) {
+	chunks := []string{
+		`{"id":"gen-1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"hi"}}]}`,
+		`{"id":"gen-1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":2000,"completion_tokens":2,"total_tokens":2002,"cost":0.0004,"prompt_tokens_details":{"cached_tokens":1024}}}`,
+	}
+	var body strings.Builder
+	for _, c := range chunks {
+		body.WriteString("data: " + c + "\n\n")
+	}
+	body.WriteString("data: [DONE]\n\n")
+	srv := openRouterServer(t, body.String(), true)
+	hook, evs := meterSpy()
+	p := newOpenRouterProvider("k", "moonshotai/kimi-k3", srv.URL).WithMeter(hook)
+	if _, err := p.ChatStream(context.Background(), []Message{{Role: RoleUser, Content: "hi"}}, nil, func(StreamChunk) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(*evs) != 1 {
+		t.Fatalf("meter events = %d, want 1", len(*evs))
+	}
+	if ev := (*evs)[0]; ev.InputTokens != 2000 || ev.CacheReadInputTokens != 1024 {
+		t.Errorf("input/cache_read = %d/%d, want 2000/1024", ev.InputTokens, ev.CacheReadInputTokens)
+	}
+}
