@@ -1,6 +1,6 @@
 # AGENTS.md — ai
 
-Multi-provider, multi-modal Go AI library with realistic per-model cost tracking. Covers chat, streaming, structured output, Decisions, image/video/3D generation, speech-to-text, text-to-speech, realtime voice, embeddings, and moderation — with a smart routing engine that picks the cheapest available provider per request. Single `package ai`, module `github.com/nurf-ai/ai`.
+Multi-provider, multi-modal Go AI library with realistic per-model cost tracking. Covers chat, streaming, structured output, Decisions, image/video/3D generation, speech-to-text, text-to-speech, realtime voice, embeddings, and moderation — with a video router that picks a provider per request by price and availability. Single `package ai`, module `github.com/nurf-ai/ai`.
 
 ## Files
 
@@ -21,7 +21,7 @@ Multi-provider, multi-modal Go AI library with realistic per-model cost tracking
 | `openai_stt_provider.go` | OpenAI speech-to-text, metered from the usage the API reports: tokens, or seconds of audio (`SetSTTMeter`) |
 | `openai_tts_provider.go` | OpenAI text-to-speech (`gpt-4o-mini-tts`, `tts-1`, `tts-1-hd`) |
 | `realtime_provider.go` | `RealtimeProvider` interface, session config types, event types |
-| `openai_realtime_provider.go` | OpenAI Realtime API WebSocket client (`gpt-realtime-2`, `gpt-realtime-2-mini`) |
+| `openai_realtime_provider.go` | OpenAI Realtime API WebSocket client (`gpt-realtime-2` default, `gpt-realtime-2.1`, `gpt-realtime-2.1-mini`) |
 | `fal.go` | fal.ai queue client (`FalClient`: submit / status / result / cancel / run) |
 | `fal_image_provider.go` | fal image generation (FLUX schnell/dev via queue API) |
 | `fal_video_provider.go` | fal video generation (LTX-2.3 image/text-to-video) |
@@ -31,8 +31,9 @@ Multi-provider, multi-modal Go AI library with realistic per-model cost tracking
 | `minimax_video_provider.go` | MiniMax direct API video generation (H3/H3-Max, async submit+poll) |
 | `veo_video_provider.go` | Google Veo 3.1 video generation (predictLongRunning API, async) |
 | `video_provider.go` | `VideoProvider` interface, `VideoRequest` / `VideoResult`, `DataURI` |
-| `video_router.go` | `VideoRouter` — multi-provider routing for video gen |
-| `route.go` | Generic provider routing: `Dimension`, `Route()`, `PriceDim`, `AvailabilityDim`, `CapabilityDim` |
+| `video_router.go` | `VideoRouter`: a `VideoProvider` that ranks `fal` / `gemini` / `veo` / `minimax` per request (price, average latency, video-model filter), falls back down the ranking, serves a request's named model first |
+| `video_fetch.go` | Bounded download of a generated clip; key headers only to the provider's own origin |
+| `route.go` | Generic provider routing under `VideoRouter`: `Dimension`, `Route()`, `RouteAll()`, `PriceDim`, `AvailabilityDim`, `CapabilityDim` |
 | `openai_moderation_provider.go` | OpenAI content moderation |
 | `image_provider.go` | `ImageProvider` interface |
 | `stt_provider.go` | `STTProvider` interface |
@@ -43,6 +44,8 @@ Multi-provider, multi-modal Go AI library with realistic per-model cost tracking
 | `elevenlabs_stt_provider.go` | ElevenLabs speech-to-text (Scribe), metered from the audio duration the API reports |
 | `elevenlabs_audio_provider.go` | ElevenLabs sound effects (`eleven_text_to_sound_v2`), audio returned as a data: URI |
 | `fal_audio_provider.go` | fal audio generation (Sonilo TTSFX + TTMusic, async queue) |
+| `fal_music_provider.go` | fal song generation with vocals and lyrics (Lyria 3.5, MiniMax Music v2) |
+| `music_provider.go` | `MusicProvider` interface, `MusicRequest` / `MusicResult` |
 | `moderation_provider.go` | `ModerationProvider` interface |
 | `decisions_provider.go` | `DecisionsProvider` interface, question builders (`Noul`, `Choice`, `Score`), factory |
 | `gemini_decisions_provider.go` | Gemini Decisions provider (`gemini-decision-1`) |
@@ -59,6 +62,8 @@ Multi-provider, multi-modal Go AI library with realistic per-model cost tracking
 | `stream_openai.go` | OpenAI SSE streaming loop (internal) |
 | `stream_partial.go` | Usage of a stream cut short (stopped, cancelled, dropped): marked `partial`, estimated where the provider sent no counts |
 | `errors.go` | Sentinel errors |
+| `http_limits.go` | Default HTTP timeouts, response body caps, `ErrResponseTooLarge` |
+| `keyhost.go` | Same-origin check and redirect-guarded HTTP client: an API key goes only to its provider's origin |
 | `logger.go` | Package-level zap logger |
 
 ## Contributing
@@ -81,11 +86,11 @@ Multi-provider, multi-modal Go AI library with realistic per-model cost tracking
 2. Run `go test ./...` — `TestPricingCoverage` checks token-window coverage; do not invent a token limit to satisfy it.
 
 Verify endpoint IDs, request/response schemas, price units, and resolution-dependent
-rates against official model pages and catalog APIs. If those sources disagree,
-record the sources and verification date in the README, distinguish historical
-pricing from current availability, and report which source could not be verified.
-Do not mark an unavailable endpoint as live-tested or choose it as a default.
-Keep provider-reported billing distinct from catalog estimates.
+rates against the provider's official model page or catalog API before adding an entry.
+Do not default to an endpoint you could not reach, and do not call one live-tested
+without a passing integration test. Keep provider-reported billing distinct from
+catalog estimates. Keep prices and "checked on" dates out of the README: link the
+provider's page instead.
 
 Provider model catalogs:
 - Anthropic: https://docs.anthropic.com/en/docs/about-claude/models

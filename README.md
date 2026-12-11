@@ -131,14 +131,10 @@ are image-only and do not use text conditioning. Unsupported knobs are omitted.
 those values. Fal currently returns neither; `CostUSD` and the `model3d_gen`
 meter event use catalog estimates, with `cost_source: "estimate"`.
 
-Prices checked December 3, 2026: [Trellis](https://fal.ai/models/fal-ai/trellis)
-(default) is $0.02 per mesh; [Trellis 2](https://fal.ai/models/fal-ai/trellis-2)
-is $0.25/$0.30/$0.35 at 512p/1024p/1536p (default 1024p).
-Fal's [Hunyuan comparison](https://fal.ai/models/fal-ai/hunyuan3d/v2) links
-`fal-ai/hunyuan3d-v21` at $0.05. That historical price is retained, but its
-model page and catalog entry were unavailable during verification; it is not
-live-validated or recommended as a default. Endpoint availability errors are
-returned to callers.
+The default model is [`fal-ai/trellis`](https://fal.ai/models/fal-ai/trellis);
+[`fal-ai/trellis-2`](https://fal.ai/models/fal-ai/trellis-2) also takes
+`Resolution` (`512p`, `1024p` or `1536p`). Endpoint errors are returned to
+callers.
 
 ### Video Generation
 
@@ -172,7 +168,7 @@ res, err := video.Generate(ctx, ai.VideoRequest{
     Duration: 5, Resolution: "768P",
 })
 
-// router — picks cheapest available provider per request
+// router — picks a provider per request, see Routing below
 fal, _ := ai.NewVideoProvider("fal", falKey, "")
 gemini, _ := ai.NewVideoProvider("gemini", geminiKey, "")
 veo, _ := ai.NewVideoProvider("veo", geminiKey, "")
@@ -191,6 +187,8 @@ res, err := router.Generate(ctx, ai.VideoRequest{
 })
 // res.Model tells you which provider was chosen
 ```
+
+To fan one request out across several video providers, see [Routing](#routing).
 
 ### Speech-to-Text
 
@@ -285,7 +283,7 @@ for ev := range rt.Recv() {
 }
 ```
 
-Models: `gpt-realtime-2` (full), `gpt-realtime-2.1-mini` (faster, cheaper). Server-side VAD is on by default — configure via `RealtimeSessionConfig.TurnDetection`.
+Models: `gpt-realtime-2` (default), `gpt-realtime-2.1`, `gpt-realtime-2.1-mini`. Server-side VAD is on by default — configure via `RealtimeSessionConfig.TurnDetection`.
 
 The `ctx` passed to `Connect` bounds the session: cancelling it closes the connection, so pass one that lives as long as the session. A provider connects once; a second `Connect` returns `ai.ErrRealtimeConnected`.
 
@@ -299,7 +297,7 @@ ai.SetLLMMeter(llm, func(ev ai.UsageEvent) {
 
 Attribute calls via context — `ai.WithMeterCallerID`, `ai.WithMeterOperation`, `ai.WithMeterMetadata(ctx, map[string]any{...})` — every provider merges stamped metadata into `UsageEvent.Metadata` (provider-set keys win).
 
-Built-in per-model cost estimation via `EstimateCostFull` (tokens / flat per image), `EstimateVideoCost` (per second of video), `EstimateTTSCost` (per character of speech input), `EstimateSTTCost` (per minute of audio transcribed), `EstimateAudioCost` (per second of generated audio), and `EstimateVideoCostByTokens` / `EstimateImageCostByTokens` (actual token counts from provider response). Rates and context windows for all supported models are maintained in [`models.json`](models.json) — the single source of truth, embedded at compile time. An entry with `"pricing": "dynamic"` carries no rates: its provider reports each call's cost (OpenRouter's `usage.cost`) and that is what gets metered.
+Built-in per-model cost estimation via `EstimateCostFull` (tokens / flat per image), `EstimateVideoCost` (per second of video), `EstimateTTSCost` (per character of speech input), `EstimateSTTCost` (per minute of audio transcribed), `EstimateAudioCost` (per second of generated audio), `EstimateModel3DCost` (per mesh, by resolution), `EstimateRealtimeCost` (text and audio tokens of a realtime response), and `EstimateVideoCostByTokens` / `EstimateImageCostByTokens` (actual token counts from provider response). Rates and context windows for all supported models are maintained in [`models.json`](models.json) — the single source of truth, embedded at compile time. An entry with `"pricing": "dynamic"` carries no rates: its provider reports each call's cost (OpenRouter's `usage.cost`) and that is what gets metered.
 
 Cached prompt tokens are priced once, at their own rate. OpenAI and Gemini count cached reads (and OpenAI's cache writes) inside `InputTokens`, the prompt total they report; Anthropic reports `CacheReadInputTokens` and `CacheCreationInputTokens` on top of it. A model with no cache-read or cache-write rate in `models.json` prices those tokens as ordinary input.
 
@@ -322,19 +320,64 @@ result, err := judge.Judge(ctx, &ai.DecisionsRequest{
 // result.Answers["is_urgent"].Noul  → 0.97  (boolean probability)
 // result.Answers["anger"].Score     → 2.99  (ordinal 0–3)
 ```
+
 Use `NewDecisionsProvider("gemini", apiKey, "")` for [Gemini Decisions](https://aistudio.google.com/docs/decisions-api), defaulting to `gemini-decision-1`. Both providers share the question builders and `SetDecisionsMeter`.
 
 For Gemini, `State` accepts a string, a `DecisionsContent` block, or a `[]DecisionsContent` slice containing text, image, audio, video, or PDF blocks. Other Go values are serialized to JSON text. Media blocks use `Data` (base64) or `URI` (Files API or HTTPS), plus `MIMEType` and optional image/video `Resolution`. Instructions accept text or text blocks. The adapter translates `NoulWith` descriptions and nil choice descriptions to Gemini's wire format.
 
-The rename replaces the exported API, including request, question, answer, usage and result types, constructors, and the meter helper. Update callers to the `Decisions` names.
+The Typesafe provider defaults to `jev-1.14.0`; `WithTypesafeModel` overrides it. Meter events use the response model, or the requested model when the response omits it. Gemini Decision 1 has a 262,144-token context window. Rates are in [`models.json`](models.json); the providers publish theirs at [Typesafe models](https://docs.typesafe.ai/models) and [Gemini pricing](https://aistudio.google.com/docs/pricing#gemini-decision).
 
-### Conversation caching and decision pricing
+### Conversation caching
 
-Anthropic chat and streaming honor `Message.CacheControl` on the last content block of user, assistant and tool-result messages, as well as system messages. Callers can retain a previous conversation boundary while advancing a second one across long tool batches. Keep the total at four markers, including system markers added by `WithCacheSysPrompt`. Cache writes have a premium; measure full request sequences before assuming savings.
+Anthropic chat and streaming honor `Message.CacheControl` on the last content block of user, assistant and tool-result messages, as well as system messages. Callers can retain a previous conversation boundary while advancing a second one across long tool batches. Keep the total at four markers, including system markers added by `WithCacheSysPrompt`. Cache writes cost more than ordinary input, so measure a full request sequence before assuming savings.
 
-The Typesafe default is pinned to `jev-1.14.0`; `WithTypesafeModel` overrides it. Jev 1.13/1.14 and the `jev-latest` alias are priced at $0.042 per million input tokens with free output in the bundled table ([provider models](https://docs.typesafe.ai/models)). Meter events use the response model, or the requested model when the response omits it.
+### Routing
 
-Gemini Decision 1 has a 262,144-token context window and costs $0.10 per million input tokens across all modalities, with zero output tokens ([pricing](https://aistudio.google.com/docs/pricing#gemini-decision)).
+`ai.VideoRouter` is a `VideoProvider` that holds several video providers and sends each request to the best one. It takes the same `VideoRequest` and returns the same `VideoResult` as a single provider, so it drops in wherever a `VideoProvider` is used. The providers that route today are the four video ones: `fal`, `gemini`, `veo` and `minimax`.
+
+```go
+fal, _ := ai.NewVideoProvider("fal", falKey, "")
+gemini, _ := ai.NewVideoProvider("gemini", geminiKey, "")
+veo, _ := ai.NewVideoProvider("veo", geminiKey, "")
+minimax, _ := ai.NewVideoProvider("minimax", minimaxKey, "")
+
+// Weights are relative. With neither option the router routes by price only.
+router, err := ai.NewVideoRouter(
+    ai.WithRoute(fal),
+    ai.WithRoute(gemini),
+    ai.WithRoute(veo),
+    ai.WithRoute(minimax),
+    ai.RouteByPrice(0.7),
+    ai.RouteByAvailability(0.3),
+)
+
+res, err := router.Generate(ctx, ai.VideoRequest{
+    Prompt:     "a robot adopts a stray cat",
+    Duration:   6,
+    Resolution: "720p",
+})
+// res.Model is the model that served the request
+```
+
+How a request is routed:
+
+- Candidates are scored per request, normalized to 0-1 within each dimension, and ranked by weighted sum; the lowest total wins.
+- **Price** uses `EstimateVideoCost` for each provider's model at the request's duration and resolution (10 s and 720p when unset). A model with no rate in `models.json` ranks last.
+- **Availability** uses each provider's average latency over its last 10 successful calls. A provider with no calls yet counts as fastest.
+- Providers whose model is not a video model are filtered out.
+- If the chosen provider fails, the next best is tried, until one succeeds or all have failed.
+- A request that sets `VideoRequest.Model` goes first to the provider that serves that model; if it fails, the others run on their own default models, since model ids are provider-specific.
+- `ai.SetVideoMeter(router, hook)` attaches the hook to every routed provider.
+
+The scoring behind it is exported for other routing needs. `ai.Route` picks one candidate from a list of names and `ai.RouteAll` returns them ranked, each scored on `ai.Dimension`s: `ai.PriceDim` and `ai.AvailabilityDim` (lower is better), and `ai.CapabilityDim`, a filter with no weight.
+
+```go
+best, err := ai.Route(ctx, []string{"fal", "veo"},
+    ai.CapabilityDim(func(p string) bool { return p != "gemini" }),
+    ai.PriceDim(1, func(p string) float64 { return costPerClip[p] }),
+)
+// best.Provider, best.Total, best.Scores
+```
 
 ## Providers
 
@@ -342,7 +385,7 @@ Gemini Decision 1 has a 262,144-token context window and costs $0.10 per million
 |---------|-----------|----------|
 | `NewLLMProvider(provider, apiKey, model)` | anthropic, openai, gemini, ollama, huggingface, openrouter | Chat, streaming, structured output, tools |
 | `NewDecisionsProvider(provider, apiKey, model)` | typesafe, gemini | Typed Decisions (noul, choice, score) |
-| `NewImageProvider(ctx, provider, apiKey, model)` | openai, gemini | Image generation / editing |
+| `NewImageProvider(ctx, provider, apiKey, model)` | openai, gemini, fal, openrouter | Image generation / editing |
 | `NewFalImageProvider(apiKey, model)` | fal | Image generation (FLUX schnell/dev) |
 | `NewOpenRouterImageProvider(apiKey, model)` | openrouter | Image generation (FLUX, multi-provider) |
 | `NewSTTProvider(provider, apiKey, model)` | openai, elevenlabs | Speech-to-text |
@@ -355,7 +398,7 @@ Gemini Decision 1 has a 262,144-token context window and costs $0.10 per million
 | `NewRealtimeProvider(provider, apiKey, model)` | openai | Realtime voice (WebSocket, bidirectional audio + tool calls) |
 | `NewEmbedder(provider, apiKey)` | openai | Text embeddings |
 
-Each ✓ means the integration test passes, ✗ means it fails, and — means it hasn't been run yet:
+Each ✓ means the integration test passes and ✗ means it fails; a blank cell was not run:
 
 <!-- testmatrix:start -->
 
