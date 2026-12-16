@@ -154,6 +154,11 @@ func (p *openAICompat) CreateStructuredOutputFromParts(ctx context.Context, part
 		return nil, fmt.Errorf("invalid schema JSON: %w", err)
 	}
 
+	// Some routes treat a named tool choice as automatic unless the
+	// instructions explicitly request the tool.
+	if p.provider == "openrouter" && p.model == "qwen/qwen3.8-omni-flash" {
+		sysPrompt += "\nReturn your answer by calling structured_output exactly once."
+	}
 	maxOut := MaxTokensFromCtx(ctx, 4096)
 	req := openai.ChatCompletionRequest{
 		Model: p.model,

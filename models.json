@@ -691,6 +691,10 @@
       "pricing": "dynamic",
       "max_input_tokens": 1048576
     },
+    "qwen/qwen3.8-omni-flash": {
+      "pricing": "dynamic",
+      "max_input_tokens": 1000000
+    },
     "qwen/qwen3.8-flash": {
       "pricing": "dynamic",
       "max_input_tokens": 1000000

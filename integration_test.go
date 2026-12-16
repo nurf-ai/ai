@@ -5,11 +5,13 @@ package ai
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"image"
 	"image/color"
 	"image/png"
 	"io"
+	"math"
 	"os"
 	"strings"
 	"sync"
@@ -880,12 +882,50 @@ func TestOpenRouter_Integration(t *testing.T) {
 	t.Parallel()
 	models := []string{
 		"moonshotai/kimi-k3",
+		"qwen/qwen3.8-omni-flash",
 	}
 
 	for _, model := range models {
 		model := model
 		t.Run(model, func(t *testing.T) {
 			t.Parallel()
+			if model == "qwen/qwen3.8-omni-flash" {
+				t.Run("AudioInput", func(t *testing.T) {
+					p := NewOpenRouterProvider(key, model).WithMeter(newCostTracker(t))
+					// Two short beeps separated by silence, 16 kHz mono PCM.
+					wav := make([]byte, 44+32000)
+					copy(wav, "RIFF")
+					copy(wav[8:], "WAVEfmt ")
+					copy(wav[36:], "data")
+					for offset, n := range map[int]uint32{4: uint32(len(wav) - 8), 16: 16, 20: 1 | 1<<16, 24: 16000, 28: 32000, 32: 2 | 16<<16, 40: 32000} {
+						binary.LittleEndian.PutUint32(wav[offset:], n)
+					}
+					for i := range 16000 {
+						if i%8000 < 4000 {
+							binary.LittleEndian.PutUint16(wav[44+i*2:], uint16(int16(12000*math.Sin(2*math.Pi*660*float64(i)/16000))))
+						}
+					}
+					ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+					defer cancel()
+					messages := []Message{{Role: RoleUser, Parts: []Part{
+						TextPart{Text: "Call classify for this audio. Choose the dominant sound."},
+						FilePart{MediaType: "audio/wav", Data: wav},
+					}}}
+					tools := []Tool{{Name: "classify", Description: "Classify a recording", Parameters: map[string]any{
+						"type": "object", "properties": map[string]any{"sound": map[string]any{
+							"type": "string", "enum": []string{"speech", "beeps", "rain"},
+						}}, "required": []string{"sound"},
+					}}}
+					resp, err := p.Chat(ctx, messages, tools)
+					if err != nil {
+						t.Fatal(err)
+					}
+					var args struct{ Sound string }
+					if len(resp.ToolCalls) != 1 || resp.ToolCalls[0].Name != "classify" || json.Unmarshal(resp.ToolCalls[0].Arguments, &args) != nil || args.Sound != "beeps" {
+						t.Fatalf("expected classify with sound beeps, got %+v", resp.ToolCalls)
+					}
+				})
+			}
 			testOpenAICompatChat(t, func() *openAICompat { return &NewOpenRouterProvider(key, model).openAICompat })
 		})
 	}

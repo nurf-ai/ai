@@ -61,6 +61,7 @@ var columns = []column{
 	{"Img2Vid", "VideoGenerate"},
 	{"Img2Mesh", "Model3DGenerate"},
 	{"Caching", "PromptCaching"},
+	{"Audio Input", "AudioInput"},
 }
 
 var leafSubtests = func() map[string]bool {
@@ -131,6 +132,7 @@ var rows = []row{
 	{provider: "Ollama", model: "qwen3.5:0.8b", testPrefix: "TestOllama_Integration/qwen3.5:0.8b"},
 	{provider: "Ollama", model: "gpt-oss:20b", testPrefix: "TestOllama_Integration/gpt-oss:20b"},
 	{provider: "Ollama", model: "gemma4:e4b", testPrefix: "TestOllama_Integration/gemma4:e4b"},
+	{provider: "OpenRouter", model: "qwen3.8-omni-flash", testPrefix: "TestOpenRouter_Integration/qwen/qwen3.8-omni-flash"},
 	{provider: "OpenRouter", model: "kimi-k3", testPrefix: "TestOpenRouter_Integration/moonshotai/kimi-k3"},
 	{provider: "OpenRouter", model: "flux.2-klein-4b", testPrefix: "TestOpenRouterImage_Integration", only: map[string]bool{"ImageGenerate": true}},
 	{provider: "ElevenLabs", model: "scribe_v2", testPrefix: "TestElevenLabs_Integration", only: map[string]bool{"STT": true}},
