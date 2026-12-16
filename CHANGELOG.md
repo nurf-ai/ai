@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/nurf-ai/ai/compare/v0.22.2...v0.23.0) (2026-12-16)
+
+
+### Features
+
+* **openrouter:** support Qwen3.8 Omni Flash and test native audio tools ([7d4a9cd](https://github.com/nurf-ai/ai/commit/7d4a9cd58d35298ddab4ba9f0dd6ad701aeb3065))
+
 ## [0.22.2](https://github.com/nurf-ai/ai/compare/v0.22.1...v0.22.2) (2026-12-10)
 
 
