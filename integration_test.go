@@ -509,7 +509,7 @@ func TestOpenAI_Integration(t *testing.T) {
 
 	t.Run("ImageGenerate", func(t *testing.T) {
 		t.Parallel()
-		img := newOpenAIImageProvider(key, "")
+		img := newOpenAIImageProvider(key, "gpt-image-2.6-flare")
 		img.SetMeter(newCostTracker(t))
 		b64, err := img.Generate(ctx, "a solid blue square", "", "")
 		if err != nil {
@@ -523,7 +523,7 @@ func TestOpenAI_Integration(t *testing.T) {
 
 	t.Run("ImageEdit", func(t *testing.T) {
 		t.Parallel()
-		img := newOpenAIImageProvider(key, "")
+		img := newOpenAIImageProvider(key, "gpt-image-2.6-flare")
 		img.SetMeter(newCostTracker(t))
 		b64, err := img.Edit(ctx, testPNGBytes(t), "add a small red circle in the center")
 		if err != nil {
