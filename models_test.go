@@ -159,6 +159,8 @@ func TestEstimateCostFull_FlatImage(t *testing.T) {
 	}{
 		{"gpt-image-1", 0.011},
 		{"gpt-image-2", 0.006},
+		{"gpt-image-2.6-flare", 0.006},
+		{"gpt-image-2.6-sunburst", 0.006},
 		{"gemini-2.5-flash-image", 0.039},
 	}
 	for _, tt := range tests {

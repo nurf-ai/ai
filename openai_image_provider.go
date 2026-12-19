@@ -31,9 +31,14 @@ func (p *OpenAIImageProvider) WithModeration(m ModerationProvider) *OpenAIImageP
 func (p *OpenAIImageProvider) SetMeter(hook MeterHook)            { p.meter = hook }
 func (p *OpenAIImageProvider) SetModeration(m ModerationProvider) { p.moderation = m }
 
+// OpenAIImageModelDefault is the image model used when none is named:
+// gpt-image-2.6-flare, the faster of the two current gpt-image models
+// (gpt-image-2.6-sunburst trades speed for detail and edits).
+const OpenAIImageModelDefault = "gpt-image-2.6-flare"
+
 func newOpenAIImageProvider(apiKey, model string) *OpenAIImageProvider {
 	if model == "" {
-		model = openai.CreateImageModelGptImage2
+		model = OpenAIImageModelDefault
 	}
 	return &OpenAIImageProvider{raw: openai.NewClient(apiKey), apiKey: apiKey, defaultModel: model}
 }
