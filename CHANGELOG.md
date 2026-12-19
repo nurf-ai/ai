@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.1](https://github.com/nurf-ai/ai/compare/v0.23.0...v0.23.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **openai:** default image model to gpt-image-2.6-flare, price the 2.6 models ([35d7525](https://github.com/nurf-ai/ai/commit/35d75250e9089453277a11326b696c19da5121d7))
+
 ## [0.23.0](https://github.com/nurf-ai/ai/compare/v0.22.2...v0.23.0) (2026-12-16)
 
 
