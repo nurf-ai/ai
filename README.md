@@ -414,7 +414,7 @@ OpenRouter model `qwen/qwen3.8-omni-flash` accepts audio alongside text and retu
 | OpenAI | `gpt-4o-mini-tts` | | | | | | | | | | ✓ | | | | | | | | | | | | | |
 | OpenAI | `gpt-realtime-2.1-mini` | | | | | | | | | | | | | ✓ | ✓ | | | | | | | | | |
 | OpenAI | `omni-moderation-latest` | | | | | | | | | | | | | | | ✓ | | | | | | | | |
-| OpenAI | `gpt-image-2` | | | | | | | | | | | | | | | | ✓ | ✓ | | | | | | |
+| OpenAI | `gpt-image-2.6-flare` | | | | | | | | | | | | | | | | ✓ | ✓ | | | | | | |
 | Typesafe | `jev-latest` | | | | | | | ✓ | | | | | | | | | | | | | | | | |
 | Gemini | `gemini-decision-1` | | | | | | | ✓ | | | | | | | | | | | | | | | | |
 | Gemini | `gemini-3.6-flash` | ✓ | ✓ | | ✓ | ✓ | ✓ | | | | | | | | | | | | | | | | | |
