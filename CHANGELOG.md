@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/nurf-ai/ai/compare/v0.23.1...v0.24.0) (2026-12-21)
+
+
+### Features
+
+* **models:** price qwen3.8-2.4t-a95b, qwen4-35b-a3b and qwen3.8-27b on OpenRouter ([4faf1aa](https://github.com/nurf-ai/ai/commit/4faf1aa1499580c7d82c7ad5268a396e7977aa9e))
+
 ## [0.23.1](https://github.com/nurf-ai/ai/compare/v0.23.0...v0.23.1) (2026-12-19)
 
 
