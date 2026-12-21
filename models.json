@@ -679,6 +679,18 @@
       "pricing": "dynamic",
       "max_input_tokens": 1000000
     },
+    "qwen/qwen3.8-2.4t-a95b": {
+      "pricing": "dynamic",
+      "max_input_tokens": 1000000
+    },
+    "qwen/qwen4-35b-a3b": {
+      "pricing": "dynamic",
+      "max_input_tokens": 1048576
+    },
+    "qwen/qwen3.8-27b": {
+      "pricing": "dynamic",
+      "max_input_tokens": 1024000
+    },
     "z-ai/glm-5.3": {
       "pricing": "dynamic",
       "max_input_tokens": 1048576
