@@ -55,6 +55,22 @@ func (c *elevenLabsClient) postJSON(ctx context.Context, path string, payload an
 	return c.post(ctx, path, bytes.NewReader(b), "application/json")
 }
 
+// ElevenLabsError is a failed ElevenLabs API call: the HTTP status, the code
+// its error body names ("quota_exceeded", "voice_not_found", ...; empty when
+// the body has none) and the message. ClassifyError reads it.
+type ElevenLabsError struct {
+	Status  int
+	Code    string
+	Message string
+}
+
+func (e *ElevenLabsError) Error() string {
+	if e.Code != "" {
+		return fmt.Sprintf("http %d %s: %s", e.Status, e.Code, e.Message)
+	}
+	return fmt.Sprintf("http %d: %s", e.Status, e.Message)
+}
+
 // elevenLabsError reads {"detail":{"code","message"}}, or a plain detail
 // string, falling back to the raw body.
 func elevenLabsError(status int, raw []byte) error {
@@ -72,14 +88,14 @@ func elevenLabsError(status int, raw []byte) error {
 			if code == "" {
 				code = d.Status
 			}
-			return fmt.Errorf("http %d %s: %s", status, code, d.Message)
+			return &ElevenLabsError{Status: status, Code: code, Message: d.Message}
 		}
 		var s string
 		if json.Unmarshal(body.Detail, &s) == nil && s != "" {
-			return fmt.Errorf("http %d: %s", status, s)
+			return &ElevenLabsError{Status: status, Message: s}
 		}
 	}
-	return fmt.Errorf("http %d: %s", status, strings.TrimSpace(string(raw)))
+	return &ElevenLabsError{Status: status, Message: strings.TrimSpace(string(raw))}
 }
 
 // elevenLabsOutputFormat maps a container name (mp3, pcm, opus, wav) to an

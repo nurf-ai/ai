@@ -191,3 +191,29 @@ func TestClassify_ContextErrorsByIdentity(t *testing.T) {
 		t.Fatalf("plain text matched as a timeout: %q", detail)
 	}
 }
+
+// ElevenLabs names the failure in a code beside the status, and its status
+// alone misleads: a spent account is a 401, which would read as a bad key and
+// never fail over to a stand-in.
+func TestClassify_ElevenLabs(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  *ElevenLabsError
+		want ErrorKind
+	}{
+		{"spent account", &ElevenLabsError{Status: 401, Code: "quota_exceeded", Message: "This request exceeds your quota of 10000. You have 3 credits remaining, while 120 credits are required for this request."}, ErrBilling},
+		{"spent account, no code", &ElevenLabsError{Status: 401, Message: "You have 0 credits remaining, while 40 credits are required"}, ErrBilling},
+		{"payment required", &ElevenLabsError{Status: 402, Code: "payment_required", Message: "payment required"}, ErrBilling},
+		{"bad key", &ElevenLabsError{Status: 401, Code: "invalid_api_key", Message: "Invalid API key"}, ErrAuth},
+		{"concurrency", &ElevenLabsError{Status: 429, Code: "too_many_concurrent_requests", Message: "too many concurrent requests"}, ErrRateLimit},
+		{"busy", &ElevenLabsError{Status: 429, Code: "system_busy", Message: "our servers are experiencing high traffic"}, ErrRateLimit},
+		{"outage", &ElevenLabsError{Status: 503, Message: "service unavailable"}, ErrProviderDown},
+		{"unknown voice", &ElevenLabsError{Status: 404, Code: "voice_not_found", Message: "A voice with voice_id 'nope' was not found."}, ErrUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if kind, _ := ClassifyError(fmt.Errorf("elevenlabs tts: %w", tc.err)); kind != tc.want {
+				t.Fatalf("got %v, want %v", kind, tc.want)
+			}
+		})
+	}
+}

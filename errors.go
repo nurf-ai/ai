@@ -95,6 +95,10 @@ func ClassifyError(err error) (ErrorKind, string) {
 		return classifyHTTP(fErr.Status, fErr.Message)
 	}
 
+	if eErr, ok := errors.AsType[*ElevenLabsError](err); ok {
+		return classifyElevenLabs(eErr)
+	}
+
 	if tErr, ok := errors.AsType[*TypesafeError](err); ok {
 		return classifyHTTP(tErr.Status, tErr.Message)
 	}
@@ -160,6 +164,24 @@ func rateLimitCode(code string) bool {
 		return true
 	}
 	return false
+}
+
+// classifyElevenLabs reads ElevenLabs' own codes before the status: it
+// answers a spent account as 401 quota_exceeded ("You have 3 credits
+// remaining, while 120 credits are required"), which by status alone would
+// read as a bad key, and a busy service as 429 system_busy.
+func classifyElevenLabs(e *ElevenLabsError) (ErrorKind, string) {
+	lower := strings.ToLower(e.Message)
+	switch strings.ToLower(e.Code) {
+	case "quota_exceeded":
+		return ErrBilling, ErrBilling.UserMessage()
+	case "too_many_concurrent_requests", "system_busy", "rate_limit_exceeded":
+		return ErrRateLimit, ErrRateLimit.UserMessage()
+	}
+	if e.Status == 401 && strings.Contains(lower, "credits remaining") {
+		return ErrBilling, ErrBilling.UserMessage()
+	}
+	return classifyProvider(e.Status, e.Code, e.Message)
 }
 
 func classifyHTTP(status int, msg string) (ErrorKind, string) {

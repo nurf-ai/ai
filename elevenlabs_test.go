@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -73,6 +74,9 @@ func TestElevenLabsTTS_Errors(t *testing.T) {
 	_, err := p.Synthesize(context.Background(), TTSRequest{Text: "hi", Voice: "nope"})
 	if err == nil || !strings.Contains(err.Error(), "voice_not_found") || !strings.Contains(err.Error(), "404") {
 		t.Errorf("err = %v", err)
+	}
+	if e, ok := errors.AsType[*ElevenLabsError](err); !ok || e.Status != 404 || e.Code != "voice_not_found" {
+		t.Errorf("err = %#v, want *ElevenLabsError 404 voice_not_found", err)
 	}
 	if _, err := p.Synthesize(context.Background(), TTSRequest{Text: "hi", Format: "aac"}); err == nil {
 		t.Error("expected unsupported format error")
