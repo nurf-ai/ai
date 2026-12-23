@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/nurf-ai/ai/compare/v0.24.0...v0.25.0) (2026-12-23)
+
+
+### Features
+
+* **elevenlabs:** typed ElevenLabsError, classified by its code ([5702d3b](https://github.com/nurf-ai/ai/commit/5702d3b0e4a6d9a6dffca80a469e471160d6720e))
+
 ## [0.24.0](https://github.com/nurf-ai/ai/compare/v0.23.1...v0.24.0) (2026-12-21)
 
 
