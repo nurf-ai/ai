@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1](https://github.com/nurf-ai/ai/compare/v0.25.0...v0.25.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **errors:** classify a workspace spend cap as billing ([055b240](https://github.com/nurf-ai/ai/commit/055b240ff4f0c9f5d1a2de4affad6ea64f309911))
+
 ## [0.25.0](https://github.com/nurf-ai/ai/compare/v0.24.0...v0.25.0) (2026-12-23)
 
 
