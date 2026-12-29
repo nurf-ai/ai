@@ -116,7 +116,8 @@ func ClassifyError(err error) (ErrorKind, string) {
 // outOfCredits spots a spent account in a provider's message. Providers say it
 // under whatever status suits them — OpenAI as a 429 ("You have no credits
 // remaining", "insufficient_quota"), Anthropic as a 400 ("Your credit balance
-// is too low"), fal as a 403 ("User is locked. Reason: TOP_UP") — so the body
+// is too low", or a spend cap: "You have reached your specified workspace API
+// usage limits"), fal as a 403 ("User is locked. Reason: TOP_UP") — so the body
 // decides, not the code. Getting this wrong is not cosmetic: a rate limit
 // clears by waiting and a spent account never does, and everything downstream
 // (retry, hold, what the viewer is told) turns on it. Only whole phrases count:
@@ -127,7 +128,7 @@ func outOfCredits(lower string) bool {
 		"no credits remaining", "insufficient_quota", "exceeded your current quota",
 		"credit balance is too low", "insufficient credit", "insufficient balance",
 		"out of credits", "not enough credits", "exhausted balance",
-		"top_up", "user is locked",
+		"top_up", "user is locked", "api usage limits",
 	} {
 		if strings.Contains(lower, sign) {
 			return true

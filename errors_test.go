@@ -161,6 +161,7 @@ func TestClassify_RateLimitMentioningBillingStaysRetryable(t *testing.T) {
 		{"400 mentions balance", 400, "", "messages: unbalanced brackets in tool input", ErrUnknown},
 		{"anthropic 400 credit balance", 400, "invalid_request_error", "Your credit balance is too low to access the API.", ErrBilling},
 		{"anthropic billing_error", 400, "billing_error", "account problem", ErrBilling},
+		{"anthropic 400 workspace spend cap", 400, "invalid_request_error", "You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.", ErrBilling},
 		{"anthropic rate_limit_error naming credits", 429, "rate_limit_error", "rate limit for credit-based org", ErrRateLimit},
 		{"openai insufficient_quota code", 429, "insufficient_quota", "error, status code: 429", ErrBilling},
 		{"openai rate_limit_exceeded code", 429, "rate_limit_exceeded", "check billing for higher limits", ErrRateLimit},
