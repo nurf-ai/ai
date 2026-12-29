@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.2](https://github.com/nurf-ai/ai/compare/v0.25.1...v0.25.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* **stream:** treat a context window cut-off like max_tokens ([eeaa1b3](https://github.com/nurf-ai/ai/commit/eeaa1b3865cb2bc256b5339f4f13267c7b438419))
+
 ## [0.25.1](https://github.com/nurf-ai/ai/compare/v0.25.0...v0.25.1) (2026-12-29)
 
 
