@@ -59,27 +59,36 @@ func anthropicTestProvider(srv *httptest.Server) *AnthropicProvider {
 // A reply the output cap cut off says so, and the tool call it stopped in
 // is set aside as Cut (never in ToolCalls): whether or not its block closed,
 // its arguments are incomplete. The call before it finished and stays.
+// The context window cutting the reply off is the same cut-off, kept apart
+// in StopReason.
 func TestAnthropicChatStream_CutOffReply(t *testing.T) {
-	for _, closeLast := range []bool{false, true} {
-		t.Run(fmt.Sprintf("block closed %v", closeLast), func(t *testing.T) {
-			p := anthropicTestProvider(sseServer(t, anthropicStream("max_tokens", closeLast)))
-			resp, err := p.ChatStream(context.Background(), []Message{{Role: RoleUser, Content: "write two files"}}, nil, func(StreamChunk) error { return nil })
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !resp.Truncated() || resp.StopReason != StopMaxTokens {
-				t.Fatalf("stop reason %q, want %q", resp.StopReason, StopMaxTokens)
-			}
-			if len(resp.ToolCalls) != 1 || resp.ToolCalls[0].ID != "toolu_1" {
-				t.Fatalf("the finished call stays, the cut one goes: %+v", resp.ToolCalls)
-			}
-			if resp.Cut == nil || resp.Cut.ID != "toolu_2" || resp.Cut.Name != "write_file" || !strings.Contains(string(resp.Cut.Arguments), `"b.txt"`) {
-				t.Fatalf("cut call = %+v", resp.Cut)
-			}
-			if resp.Content != "Writing both." {
-				t.Fatalf("content %q", resp.Content)
-			}
-		})
+	for _, stop := range []string{StopMaxTokens, StopContextWindow} {
+		for _, closeLast := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s block closed %v", stop, closeLast), func(t *testing.T) {
+				testAnthropicStreamCutOff(t, stop, closeLast)
+			})
+		}
+	}
+}
+
+func testAnthropicStreamCutOff(t *testing.T, stop string, closeLast bool) {
+	t.Helper()
+	p := anthropicTestProvider(sseServer(t, anthropicStream(stop, closeLast)))
+	resp, err := p.ChatStream(context.Background(), []Message{{Role: RoleUser, Content: "write two files"}}, nil, func(StreamChunk) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resp.Truncated() || resp.StopReason != stop {
+		t.Fatalf("stop reason %q, want %q", resp.StopReason, stop)
+	}
+	if len(resp.ToolCalls) != 1 || resp.ToolCalls[0].ID != "toolu_1" {
+		t.Fatalf("the finished call stays, the cut one goes: %+v", resp.ToolCalls)
+	}
+	if resp.Cut == nil || resp.Cut.ID != "toolu_2" || resp.Cut.Name != "write_file" || !strings.Contains(string(resp.Cut.Arguments), `"b.txt"`) {
+		t.Fatalf("cut call = %+v", resp.Cut)
+	}
+	if resp.Content != "Writing both." {
+		t.Fatalf("content %q", resp.Content)
 	}
 }
 
@@ -95,21 +104,38 @@ func TestAnthropicChatStream_ToolUseStop(t *testing.T) {
 	}
 }
 
-// The non-streamed call reads the same stop reason off the message.
+// The non-streamed call reads the same stop reason off the message, the
+// context window's too.
 func TestAnthropicChat_CutOffReply(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":"msg_1","type":"message","role":"assistant","model":"m","content":[` +
-			`{"type":"text","text":"Writing."},{"type":"tool_use","id":"toolu_1","name":"write_file","input":{"path":"a.txt"}}],` +
-			`"stop_reason":"max_tokens","stop_sequence":null,"usage":{"input_tokens":3,"output_tokens":64}}`))
-	}))
-	t.Cleanup(srv.Close)
-	resp, err := anthropicTestProvider(srv).Chat(context.Background(), []Message{{Role: RoleUser, Content: "write a file"}}, nil)
-	if err != nil {
-		t.Fatal(err)
+	for _, stop := range []string{StopMaxTokens, StopContextWindow} {
+		t.Run(stop, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"id":"msg_1","type":"message","role":"assistant","model":"m","content":[` +
+					`{"type":"text","text":"Writing."},{"type":"tool_use","id":"toolu_1","name":"write_file","input":{}}],` +
+					`"stop_reason":"` + stop + `","stop_sequence":null,"usage":{"input_tokens":3,"output_tokens":64}}`))
+			}))
+			t.Cleanup(srv.Close)
+			resp, err := anthropicTestProvider(srv).Chat(context.Background(), []Message{{Role: RoleUser, Content: "write a file"}}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !resp.Truncated() || resp.StopReason != stop || len(resp.ToolCalls) != 0 || resp.Cut == nil || resp.Cut.Name != "write_file" {
+				t.Fatalf("stop %q, calls %+v, cut %+v", resp.StopReason, resp.ToolCalls, resp.Cut)
+			}
+		})
 	}
-	if !resp.Truncated() || len(resp.ToolCalls) != 0 || resp.Cut == nil || resp.Cut.Name != "write_file" {
-		t.Fatalf("stop %q, calls %+v, cut %+v", resp.StopReason, resp.ToolCalls, resp.Cut)
+}
+
+// Truncated covers both cut-offs and nothing else.
+func TestResponseTruncated(t *testing.T) {
+	for stop, want := range map[string]bool{StopMaxTokens: true, StopContextWindow: true, "end_turn": false, "tool_use": false, "": false, "refusal": false} {
+		if got := (&Response{StopReason: stop}).Truncated(); got != want {
+			t.Errorf("Truncated(%q) = %v, want %v", stop, got, want)
+		}
+	}
+	if (*Response)(nil).Truncated() {
+		t.Error("a nil response is not truncated")
 	}
 }
 

@@ -159,23 +159,35 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 // hit the output cap (WithMaxTokens) and was cut off.
 const StopMaxTokens = "max_tokens"
 
+// StopContextWindow is Response.StopReason when the conversation filled the
+// model's context window mid-reply and the provider cut the reply off there
+// (Anthropic's model_context_window_exceeded). Like StopMaxTokens, the reply
+// is incomplete: Truncated reports it and the call it stopped in is Cut.
+const StopContextWindow = "model_context_window_exceeded"
+
+// cutOffStop reports whether a stop reason means the reply was cut off
+// before it was complete (the output cap or the context window).
+func cutOffStop(stop string) bool { return stop == StopMaxTokens || stop == StopContextWindow }
+
 // Response is the provider-agnostic result of a Chat call.
 type Response struct {
 	Content   string     `json:"content,omitempty"`
 	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
 	// StopReason is why the model stopped, as the provider names it
 	// ("end_turn", "stop", "tool_calls", …), except a reply the output cap
-	// cut off, which is StopMaxTokens everywhere. Empty when the provider
-	// gives none.
+	// cut off, which is StopMaxTokens everywhere, and one the context window
+	// cut off, StopContextWindow. Empty when the provider gives none.
 	StopReason string `json:"stop_reason,omitempty"`
-	// Cut is the tool call the output cap stopped mid-write: its Arguments
+	// Cut is the tool call a cut-off (Truncated) stopped mid-write: its Arguments
 	// are incomplete. It is not in ToolCalls and must never run; it tells the
 	// caller what the model was writing when it ran out of room.
 	Cut *ToolCall `json:"cut,omitempty"`
 }
 
-// Truncated reports whether the output cap cut the reply off.
-func (r *Response) Truncated() bool { return r != nil && r.StopReason == StopMaxTokens }
+// Truncated reports whether the reply was cut off before it was complete:
+// by the output cap (StopMaxTokens) or the context window
+// (StopContextWindow). Check StopReason to tell the two apart.
+func (r *Response) Truncated() bool { return r != nil && cutOffStop(r.StopReason) }
 
 // cutLastToolCall moves the last tool call to Cut when the reply was cut off
 // and that call was still being written (the provider stopped inside it).

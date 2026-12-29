@@ -234,6 +234,9 @@ func (p *AnthropicProvider) CreateStructuredOutputFromParts(ctx context.Context,
 	if string(message.StopReason) == "max_tokens" {
 		return nil, fmt.Errorf("structured output truncated at max_tokens=%d: shrink the schema/output or raise the budget with ai.WithMaxTokens", maxOut)
 	}
+	if string(message.StopReason) == StopContextWindow {
+		return nil, fmt.Errorf("structured output cut off: the prompt filled the model's context window (stop_reason=%s): send a shorter prompt", StopContextWindow)
+	}
 	if string(message.StopReason) == "refusal" {
 		return nil, fmt.Errorf("structured output stopped by the provider safety classifier (stop_reason=refusal): ask for paraphrases instead of verbatim quotes")
 	}
@@ -953,9 +956,10 @@ func (p *AnthropicProvider) ChatStream(ctx context.Context, messages []Message, 
 	if err := stream.Err(); err != nil {
 		return nil, fmt.Errorf("anthropic stream: %w", err)
 	}
-	// The cap can end the stream inside a tool_use block, which then never
-	// sees its stop: keep it as the cut call instead of dropping it unseen.
-	if inToolUse && stopReason == StopMaxTokens {
+	// The cap or the context window can end the stream inside a tool_use
+	// block, which then never sees its stop: keep it as the cut call instead
+	// of dropping it unseen.
+	if inToolUse && cutOffStop(stopReason) {
 		toolCalls = append(toolCalls, ToolCall{ID: currentToolID, Name: currentToolName, Arguments: json.RawMessage(currentToolArgs.String())})
 	}
 

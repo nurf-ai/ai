@@ -74,6 +74,33 @@ func TestAnthropicChatStream_TruncatedBody(t *testing.T) {
 	}
 }
 
+// The context window can stop a stream right after a tool_use block opens,
+// before any of its input streamed and with no content_block_stop: the call
+// is Cut, never returned as a finished call with empty arguments, and what
+// streamed is still billed once.
+func TestAnthropicChatStream_ContextWindowInEmptyToolUse(t *testing.T) {
+	events := anthropicEvent("message_start", `{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"m","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":9,"output_tokens":1}}}`) +
+		anthropicEvent("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_1","name":"write_file","input":{}}}`) +
+		anthropicEvent("message_delta", `{"type":"message_delta","delta":{"stop_reason":"model_context_window_exceeded","stop_sequence":null},"usage":{"output_tokens":3}}`) +
+		anthropicEvent("message_stop", `{"type":"message_stop"}`)
+	p := anthropicTestProvider(sseServer(t, events))
+	tap := &meterTap{}
+	p.SetMeter(tap.hook)
+	resp, err := p.ChatStream(context.Background(), []Message{{Role: RoleUser, Content: "x"}}, nil, func(StreamChunk) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resp.Truncated() || resp.StopReason != StopContextWindow {
+		t.Fatalf("stop reason %q", resp.StopReason)
+	}
+	if len(resp.ToolCalls) != 0 || resp.Cut == nil || resp.Cut.ID != "toolu_1" {
+		t.Fatalf("calls %+v, cut %+v", resp.ToolCalls, resp.Cut)
+	}
+	if ev := tap.one(t); ev.InputTokens != 9 || ev.OutputTokens != 3 {
+		t.Fatalf("event = %+v", ev)
+	}
+}
+
 // OpenAI sends usage only in the last chunk, which a stopped stream never
 // gets: the prompt and what streamed are estimated.
 func TestOpenAIChatStream_StoppedStillBilled(t *testing.T) {
