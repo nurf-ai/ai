@@ -49,7 +49,7 @@ Multi-provider, multi-modal Go AI library with realistic per-model cost tracking
 | `moderation_provider.go` | `ModerationProvider` interface |
 | `decisions_provider.go` | `DecisionsProvider` interface, question builders (`Noul`, `Choice`, `Score`), factory |
 | `gemini_decisions_provider.go` | Gemini Decisions provider (`gemini-decision-1`) |
-| `typesafe.go` | Typesafe Decisions provider (Jev model) |
+| `typesafe.go` | Typesafe Decisions provider (Jev model); image blocks in `State` go to the request's `assets` map with the images header |
 | `meter.go` | Usage metering hooks, prompt block attribution |
 | `models.go` | Cost estimation (`EstimateCostFull`, `EstimateVideoCost`, `EstimateVideoCostByTokens`, `EstimateModel3DCost`, `EstimateImageCostByTokens`, `EstimateTTSCost`, `EstimateSTTCost`, `EstimateRealtimeCost`) + context window lookup, loads `models.json` via `go:embed` |
 | `models.json` | Per-model pricing + context windows (single source of truth); `"pricing": "dynamic"` = priced by the cost the provider reports per call |

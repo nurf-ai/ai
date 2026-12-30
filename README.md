@@ -325,6 +325,8 @@ Use `NewDecisionsProvider("gemini", apiKey, "")` for [Gemini Decisions](https://
 
 For Gemini, `State` accepts a string, a `DecisionsContent` block, or a `[]DecisionsContent` slice containing text, image, audio, video, or PDF blocks. Other Go values are serialized to JSON text. Media blocks use `Data` (base64) or `URI` (Files API or HTTPS), plus `MIMEType` and optional image/video `Resolution`. Instructions accept text or text blocks. The adapter translates `NoulWith` descriptions and nil choice descriptions to Gemini's wire format.
 
+For Typesafe, a `DecisionsContent` image block (or a `[]DecisionsContent` slice of text and image blocks) is sent as an image: each image goes into the request's `assets` map under a fresh reference, the reference takes its place in `state`, and the request carries `TypeSafe-Danger-Zone-Images: true` ([Typesafe images](https://docs.typesafe.ai/images)). Images need inline base64 `Data` and `MIMEType` `image/png` or `image/jpeg`; anything else fails with `ErrFileUnsupported` before any call. Typesafe neither resizes nor applies EXIF orientation: send upright pixels, each side 280 to 1568 px. Other states are sent as JSON, as before.
+
 The Typesafe provider defaults to `jev-1.14.0`; `WithTypesafeModel` overrides it. Meter events use the response model, or the requested model when the response omits it. Gemini Decision 1 has a 262,144-token context window. Rates are in [`models.json`](models.json); the providers publish theirs at [Typesafe models](https://docs.typesafe.ai/models) and [Gemini pricing](https://aistudio.google.com/docs/pricing#gemini-decision).
 
 ### Conversation caching

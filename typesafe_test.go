@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -183,5 +184,130 @@ func TestNewDecisionsProviderFactory(t *testing.T) {
 	}
 	if NewDecisionsProvider("unknown", "key", "") != nil {
 		t.Fatal("want nil for unknown provider")
+	}
+}
+
+func TestTypesafeJudgeImageBlock(t *testing.T) {
+	var gotHeader string
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHeader = r.Header.Get(TypesafeImagesHeader)
+		body, _ := io.ReadAll(r.Body)
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Fatalf("decode request: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(DecisionsResult{
+			Model:   "jev-1.14.0",
+			Answers: map[string]DecisionsAnswer{"has_cat": {Type: QuestionNoul, Noul: 0.9}},
+		})
+	}))
+	defer srv.Close()
+
+	p := NewTypesafeDecisionsProvider("test-key", WithTypesafeBase(srv.URL))
+	_, err := p.Judge(context.Background(), &DecisionsRequest{
+		State:     DecisionsContent{Type: "image", Data: "aGVsbG8=", MIMEType: "image/jpeg"},
+		Questions: map[string]DecisionsQuestion{"has_cat": Noul("Is there a cat in the picture?")},
+	})
+	if err != nil {
+		t.Fatalf("Judge: %v", err)
+	}
+	if gotHeader != "true" {
+		t.Fatalf("want %s: true, got %q", TypesafeImagesHeader, gotHeader)
+	}
+	ref, ok := got["state"].(string)
+	if !ok || ref == "" {
+		t.Fatalf("want the state to be the image reference, got %#v", got["state"])
+	}
+	assets, _ := got["assets"].(map[string]any)
+	if len(assets) != 1 {
+		t.Fatalf("want one asset, got %#v", got["assets"])
+	}
+	asset, _ := assets[ref].(map[string]any)
+	if asset["type"] != "image" || asset["format"] != "jpeg" || asset["data_base64"] != "aGVsbG8=" {
+		t.Fatalf("asset under the state's reference = %#v", asset)
+	}
+}
+
+func TestTypesafeJudgeImageAndTextBlocks(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &got)
+		_ = json.NewEncoder(w).Encode(DecisionsResult{Answers: map[string]DecisionsAnswer{"q": {Type: QuestionNoul}}})
+	}))
+	defer srv.Close()
+
+	p := NewTypesafeDecisionsProvider("test-key", WithTypesafeBase(srv.URL))
+	_, err := p.Judge(context.Background(), &DecisionsRequest{
+		State: []DecisionsContent{
+			{Type: "text", Text: "A photo of the weather today"},
+			{Type: "image", Data: "AAAA", MIMEType: "image/png"},
+			{Type: "image", Data: "BBBB", MIMEType: "image/png"},
+		},
+		Questions: map[string]DecisionsQuestion{"q": Noul("Is it sunny?")},
+	})
+	if err != nil {
+		t.Fatalf("Judge: %v", err)
+	}
+	state, _ := got["state"].([]any)
+	if len(state) != 3 || state[0] != "A photo of the weather today" {
+		t.Fatalf("state = %#v", got["state"])
+	}
+	assets, _ := got["assets"].(map[string]any)
+	if len(assets) != 2 || state[1] == state[2] {
+		t.Fatalf("want two distinct references, got state %#v assets %d", state, len(assets))
+	}
+	for _, ref := range state[1:] {
+		if _, ok := assets[ref.(string)]; !ok {
+			t.Fatalf("reference %v has no asset", ref)
+		}
+	}
+}
+
+func TestTypesafeJudgeTextStateSendsNoAssets(t *testing.T) {
+	var header string
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header = r.Header.Get(TypesafeImagesHeader)
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &got)
+		_ = json.NewEncoder(w).Encode(DecisionsResult{Answers: map[string]DecisionsAnswer{"q": {Type: QuestionNoul}}})
+	}))
+	defer srv.Close()
+
+	p := NewTypesafeDecisionsProvider("test-key", WithTypesafeBase(srv.URL))
+	if _, err := p.Judge(context.Background(), &DecisionsRequest{
+		State:     map[string]any{"text": "hello"},
+		Questions: map[string]DecisionsQuestion{"q": Noul("Is it a greeting?")},
+	}); err != nil {
+		t.Fatalf("Judge: %v", err)
+	}
+	if header != "" {
+		t.Fatalf("a text request sent %s: %q", TypesafeImagesHeader, header)
+	}
+	if _, ok := got["assets"]; ok {
+		t.Fatalf("a text request sent assets: %#v", got["assets"])
+	}
+}
+
+func TestTypesafeJudgeRefusesUnreadableImages(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Fatal("an image Typesafe cannot read must not be sent")
+	}))
+	defer srv.Close()
+	p := NewTypesafeDecisionsProvider("test-key", WithTypesafeBase(srv.URL))
+	for name, block := range map[string]DecisionsContent{
+		"webp":  {Type: "image", Data: "AAAA", MIMEType: "image/webp"},
+		"uri":   {Type: "image", URI: "https://example.com/a.png", MIMEType: "image/png"},
+		"audio": {Type: "audio", Data: "AAAA", MIMEType: "audio/wav"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			state := []DecisionsContent{{Type: "image", Data: "AAAA", MIMEType: "image/png"}, block}
+			_, err := p.Judge(context.Background(), &DecisionsRequest{State: state, Questions: map[string]DecisionsQuestion{"q": Noul("?")}})
+			if !errors.Is(err, ErrFileUnsupported) {
+				t.Fatalf("want ErrFileUnsupported, got %v", err)
+			}
+		})
 	}
 }
