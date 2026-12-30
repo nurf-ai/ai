@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/nurf-ai/ai/compare/v0.25.2...v0.26.0) (2026-12-30)
+
+
+### Features
+
+* **typesafe:** send image blocks as assets with the images header ([2afb91d](https://github.com/nurf-ai/ai/commit/2afb91d40990b7f591d18fc9e30a986d9293a91d))
+
 ## [0.25.2](https://github.com/nurf-ai/ai/compare/v0.25.1...v0.25.2) (2026-12-29)
 
 
