@@ -115,11 +115,13 @@ func (p *GeminiVideoProvider) Generate(ctx context.Context, req VideoRequest) (*
 
 	start := time.Now()
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		geminiInteractionsURL+"?key="+p.apiKey, bytes.NewReader(payload))
+		geminiInteractionsURL, bytes.NewReader(payload))
 	if err != nil {
 		return nil, fmt.Errorf("gemini video: %w", err)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
+	// The key goes in a header, never the URL: transport errors quote the URL.
+	httpReq.Header.Set("x-goog-api-key", p.apiKey)
 
 	resp, err := p.httpClient.Do(httpReq)
 	if err != nil {
