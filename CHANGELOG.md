@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.1](https://github.com/nurf-ai/ai/compare/v0.26.0...v0.26.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **gemini:** send the video API key in a header, not the URL ([364455c](https://github.com/nurf-ai/ai/commit/364455c2054076f2320460f3943517a4ce78cf76))
+
 ## [0.26.0](https://github.com/nurf-ai/ai/compare/v0.25.2...v0.26.0) (2026-12-30)
 
 
